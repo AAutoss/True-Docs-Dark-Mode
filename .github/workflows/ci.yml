@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  verify-and-package:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Run unit and security audit tests
+        run: node --test tests/color-engine.test.mjs tests/canvas-engine.test.mjs tests/security-audit.test.mjs
+
+      - name: Package Chrome Web Store ZIP
+        run: node scripts/package.mjs
+
+      - name: Upload Chrome Web Store ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chrome-web-store-zip
+          path: dist/true-docs-dark-mode-v*.zip

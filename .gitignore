@@ -1,0 +1,32 @@
+# Build & release output
+dist/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.swp
+
+# Node & Python artifacts
+node_modules/
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.log
+
+# Secrets & signing keys
+.env
+.env.*
+*.pem
+*.key
+*.crx
+
+# Test & screenshot artifacts
+e2e-screenshots/
+test-results/
+playwright-report/

@@ -1,0 +1,1174 @@
+<!doctype html>
+<html lang="en" data-gddm-enabled="1" data-gddm-preset="charcoal">
+<head>
+  <meta charset="utf-8" />
+  <link rel="icon" href="data:," />
+  <title>Dark Mode for Google Docs — 2026 GM3 Visual Harness</title>
+  <style>
+    /* Realistic 2026 Google Docs GM3 Light-Mode Baseline (explicitly light so missing dark rules show immediately) */
+    * { box-sizing: border-box; }
+    body.docs-gm {
+      margin: 0;
+      font-family: "Google Sans", Roboto, system-ui, sans-serif;
+      background: #f9fbfd;
+      color: #1f1f1f;
+    }
+
+    /* Harness Controls (isolated from extension selectors) */
+    #harness-controls {
+      position: sticky;
+      top: 0;
+      z-index: 20000;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+      padding: 7px 14px;
+      background: #0d0f14;
+      color: #e6e8ec;
+      border-bottom: 1px solid #3a3e47;
+      font-size: 12px;
+    }
+    #harness-controls button,
+    #harness-controls select {
+      background: #25272c;
+      color: #e6e8ec;
+      border: 1px solid #3a3e47;
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 12px;
+    }
+    #harness-controls .badge {
+      margin-left: auto;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: #2b2d33;
+      color: #8ab4f8;
+      font-weight: 600;
+    }
+
+    /* Header & Titlebar */
+    #docs-chrome,
+    #docs-header-container,
+    #docs-header {
+      background: #f9fbfd;
+      color: #1f1f1f;
+    }
+    #docs-titlebar-container {
+      padding: 8px 16px 2px;
+    }
+    #docs-titlebar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    #docs-branding-logo {
+      width: 36px;
+      height: 36px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+    .docs-branding-icon-img.docs-icon-docs-2026-36x36 {
+      width: 28px;
+      height: 36px;
+      border-radius: 5px;
+      background: #1a73e8;
+      color: #ffffff;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .docs-title-input {
+      background: transparent;
+      border: 1px solid transparent;
+      font-size: 18px;
+      font-weight: 500;
+      color: #1f1f1f;
+      padding: 2px 6px;
+      border-radius: 4px;
+      width: 280px;
+    }
+    #docs-menubar {
+      display: flex;
+      gap: 4px;
+      padding: 2px 16px 6px 64px;
+      font-size: 13px;
+    }
+    .menu-button {
+      padding: 3px 8px;
+      border-radius: 4px;
+      color: #1f1f1f;
+      cursor: pointer;
+    }
+    .docs-titlebar-buttons {
+      margin-left: auto;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .appsElementsSidekickEntryPointRoot {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: #f0f4f9;
+    }
+    .docs-icon-meet-2026-24x24 {
+      width: 24px;
+      height: 24px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 4px;
+      background: #e8f0fe;
+      color: #0b57d0;
+      font-weight: 700;
+      font-size: 11px;
+    }
+    #workspace-onegoogle-pep-container .javascriptMaterialdesignGm3WizButtonFilledTonal-button {
+      background: #c2e7ff;
+      color: #001d35;
+      border: none;
+      border-radius: 999px;
+      padding: 6px 14px;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    #docs-titlebar-share-client-button .scb-split-button,
+    #scb-quick-actions-menu-button {
+      background: #c2e7ff;
+      color: #001d35;
+      border: none;
+      border-radius: 999px;
+      padding: 7px 14px;
+      font-size: 13px;
+      font-weight: 500;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    img.gb_4.gb_q {
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+
+    /* Main Toolbar (with explicit light #ffffff / #edf2fa inner-box traps!) */
+    #docs-toolbar-wrapper {
+      background: #edf2fa;
+      margin: 0 16px 8px;
+      border-radius: 24px;
+      padding: 4px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    #docs-omnibox-toolbar {
+      background: #ffffff;
+      overflow: hidden;
+    }
+    #docs-primary-toolbars,
+    #docs-side-toolbar {
+      background: #ffffff;
+    }
+    .docs-omnibox-autocomplete {
+      background: #ffffff;
+      border-radius: 16px;
+      padding: 2px 10px;
+      border: 1px solid #dadce0;
+    }
+    input.docs-omnibox-input {
+      border: 1px solid #dadce0;
+      background: #ffffff;
+      color: #1f1f1f;
+      width: 90px;
+      font-size: 12px;
+      outline: none;
+    }
+    #zoomSelect input {
+      width: 44px;
+      border: 1px solid #dadce0;
+      background: #ffffff;
+      color: #1f1f1f;
+      font-size: 12px;
+      text-align: center;
+    }
+    #docs-toolbar.goog-toolbar {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      flex: 1;
+      background: #edf2fa;
+    }
+    .goog-toolbar-button,
+    .goog-toolbar-toggle-button,
+    .goog-toolbar-menu-button,
+    .goog-toolbar-combo-button,
+    .goog-toolbar-select {
+      background: #ffffff;
+      color: #1f1f1f;
+      border-radius: 4px;
+      font-size: 13px;
+      display: inline-flex;
+      align-items: center;
+      cursor: pointer;
+    }
+    .goog-toolbar-button-outer-box,
+    .goog-toolbar-menu-button-outer-box,
+    .goog-toolbar-combo-button-outer-box {
+      background: #ffffff;
+      padding: 1px;
+    }
+    .goog-toolbar-button-inner-box,
+    .goog-toolbar-menu-button-inner-box,
+    .goog-toolbar-combo-button-inner-box,
+    .goog-toolbar-menu-button-caption,
+    .goog-toolbar-menu-button-dropdown,
+    .goog-toolbar-menu-button-label {
+      background: #ffffff;
+      color: #1f1f1f;
+      padding: 3px 6px;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    #docs-toolbar-mode-switcher.docs-toolbar-menu-button.docs-mode-switcher {
+      margin-left: auto;
+      background: #ffffff;
+      border: 1px solid #dadce0;
+      border-radius: 16px;
+      padding: 2px 10px;
+    }
+    .docs-font-size-input {
+      width: 32px;
+      text-align: center;
+      border: 1px solid #c7c7c7;
+      background: #ffffff;
+      color: #1f1f1f;
+      border-radius: 4px;
+      font-size: 12px;
+      padding: 2px;
+    }
+    .goog-toolbar-separator {
+      width: 1px;
+      height: 18px;
+      background: #c7c7c7;
+      margin: 0 2px;
+    }
+    .docs-icon-img-container.docs-icon-img {
+      width: 18px;
+      height: 18px;
+      display: inline-block;
+      background: no-repeat center / contain url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231f1f1f' d='M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z'/%3E%3C/svg%3E");
+    }
+    .goog-color-menu-button-indicator {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1;
+      border-bottom: 3px solid;
+      padding-bottom: 1px;
+    }
+
+    /* Ruler */
+    #kix-horizontal-ruler-container {
+      background: #f9fbfd;
+      border-bottom: 1px solid #dadce0;
+      display: flex;
+      justify-content: center;
+      padding: 2px 0;
+    }
+    .docs-ruler-background {
+      width: 816px;
+      height: 20px;
+      background: #ffffff;
+      border: 1px solid #dadce0;
+      position: relative;
+    }
+    .docs-ruler-face {
+      height: 100%;
+      background: #ffffff;
+    }
+    .docs-ruler-face-inner {
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 12px;
+      color: #202124;
+      font-size: 11px;
+    }
+    .docs-icon-ruler-first-indent-drag-blue500,
+    .docs-icon-tabstop-center-bottom-blue500 {
+      position: absolute;
+      top: 2px;
+      left: 58px;
+      width: 10px;
+      height: 6px;
+      background: #4285f4;
+    }
+
+    /* Workspace Grid */
+    #docs-editor-container {
+      background: #f9fbfd;
+      display: grid;
+      grid-template-columns: 235px 1fr 270px 44px;
+      gap: 14px;
+      padding: 14px;
+      min-height: 860px;
+    }
+    .left-sidebar-container {
+      background: #f9fbfd;
+      border-right: 1px solid #e0e0e0;
+      padding: 8px;
+      border-radius: 10px;
+    }
+    .navigation-widget-hat {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 6px 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1f1f1f;
+    }
+    .kix-appview-editor {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px;
+      border-radius: 8px;
+    }
+    .kix-page-paginated {
+      position: relative;
+      width: 816px;
+      background: #ffffff;
+      border: 1px solid #dadce0;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+    }
+    body.docs-body-pageless .kix-page-paginated {
+      border: none;
+      box-shadow: none;
+      width: 100%;
+      max-width: 860px;
+    }
+    .kix-page-content-wrapper { position: relative; }
+    canvas.kix-canvas-tile-content {
+      display: block;
+      width: 816px;
+      height: 760px;
+    }
+    #kix-current-user-cursor-caret.kix-cursor-caret {
+      position: absolute;
+      left: 204px;
+      top: 122px;
+      width: 0;
+      height: 22px;
+      border-left: 2px solid rgb(0, 0, 0);
+    }
+    .kix-cursor-caret.collaborator-caret {
+      position: absolute;
+      left: 410px;
+      top: 152px;
+      width: 0;
+      height: 22px;
+      border-left: 2px solid rgb(26, 115, 232);
+    }
+
+    /* Comments & Companion */
+    #docos-stream-view { display: flex; flex-direction: column; gap: 12px; }
+    .docos-anchoreddocoview {
+      background: #ffffff;
+      border: 1px solid #dadce0;
+      border-radius: 12px;
+      padding: 12px;
+      font-size: 13px;
+      color: #1f1f1f;
+    }
+    .docos-avatar { width: 24px; height: 24px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
+    .docos-input-textarea {
+      width: 100%;
+      margin-top: 8px;
+      padding: 6px;
+      border: 1px solid #c7c7c7;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #1f1f1f;
+      font-family: inherit;
+    }
+    .companion-app-switcher-container.companion-theme-light {
+      background: #f9fbfd;
+      border-left: 1px solid #e0e0e0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 4px;
+    }
+    .app-switcher-button-icon-container {
+      width: 24px;
+      height: 24px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+    }
+
+    /* Floating Portals & Dialogs Layer */
+    #portals-layer {
+      display: none;
+      width: 100%;
+      max-width: 1120px;
+      margin: 18px auto 0;
+      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      align-items: start;
+    }
+    body.show-portals #portals-layer {
+      display: grid;
+    }
+    .portal-box {
+      background: #ffffff;
+      color: #1f1f1f;
+      border: 1px solid #dadce0;
+      border-radius: 10px;
+      padding: 10px;
+      font-size: 13px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+    .goog-menuitem, .apps-menuitem, .docs-inline-insert-menu-item {
+      padding: 5px 8px;
+      border-radius: 4px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .apps-hoverable-menu-separator-top { border-top: 1px solid #dadce0; margin-top: 4px; padding-top: 6px; }
+    .swatch-row { display: flex; gap: 6px; margin-top: 6px; }
+    .docs-material-colorpalette-cell {
+      width: 20px;
+      height: 20px;
+      border-radius: 4px;
+      border: 1px solid rgba(0,0,0,0.2);
+    }
+    .javascriptMaterialdesignGm3WizTextFieldOutlined-text-field__input {
+      width: 100%;
+      padding: 6px 8px;
+      border: 1px solid #747775;
+      border-radius: 6px;
+      background: #ffffff;
+      color: #1f1f1f;
+    }
+    .javascriptMaterialdesignGm3WizDatatable-data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0;
+    }
+    .javascriptMaterialdesignGm3WizDatatable-data-table__cell {
+      padding: 4px 6px;
+      border-bottom: 1px solid #e0e0e0;
+    }
+    .javascriptMaterialdesignGm3WizButtonFilled-button {
+      background: #0b57d0;
+      color: #ffffff;
+      border: none;
+      border-radius: 999px;
+      padding: 6px 14px;
+    }
+    .javascriptMaterialdesignGm3WizButtonText-button {
+      background: transparent;
+      color: #0b57d0;
+      border: none;
+      padding: 6px 10px;
+    }
+
+    /* Release-readiness light baseline surfaces (Building Blocks, Header/Footer, Suggesting, Table Picker) */
+    .docs-tiled-sidebar,
+    .docs-tiled-sidebar-header,
+    .docs-sidebar-tile,
+    .building-block-card-content-container,
+    .appsKixClientUiWizHeaderFooterSurfaceHeaderFooterSurface,
+    .docos-replyview-suggest,
+    .shell-tight-menu,
+    .goog-dimension-picker {
+      background: #ffffff;
+      color: #1f1f1f;
+      border: 1px solid #dadce0;
+    }
+    .building-block-card-content-container {
+      padding: 8px;
+      border-radius: 8px;
+      margin-top: 6px;
+    }
+    .appsKixClientUiWizHeaderFooterSurfaceHeaderFooterSurface {
+      padding: 8px 12px;
+      border-radius: 8px;
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .docos-replyview-suggest {
+      padding: 10px;
+      border-radius: 10px;
+    }
+    .docos-accept-suggestion,
+    .docos-reject-suggestion {
+      background: #edf2fa;
+      color: #1f1f1f;
+      border: 1px solid #dadce0;
+      border-radius: 6px;
+      padding: 4px 10px;
+      margin-right: 6px;
+    }
+    .goog-dimension-picker-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 18px);
+      gap: 3px;
+      margin: 6px 0;
+    }
+    .goog-dimension-picker-unhighlighted {
+      width: 18px;
+      height: 18px;
+      background: #ffffff;
+      border: 1px solid #c7c7c7;
+    }
+    .goog-dimension-picker-highlighted {
+      width: 18px;
+      height: 18px;
+      background: #d3e3fd;
+      border: 1px solid #1a73e8;
+    }
+  </style>
+  <link rel="stylesheet" href="../extension/styles/docs-dark.css" />
+  <script src="../extension/content/color-engine.js"></script>
+  <script src="../extension/content/canvas-engine.js"></script>
+</head>
+<body class="docs-gm">
+  <div id="harness-controls">
+    <strong>GDDM 2026 GM3 Visual Harness</strong>
+    <button id="toggle-dark" type="button">Dark Mode: ON</button>
+    <label>
+      Preset:
+      <select id="preset-select">
+        <option value="charcoal" selected>Charcoal</option>
+        <option value="slate">Slate</option>
+        <option value="midnight">Midnight</option>
+      </select>
+    </label>
+    <button id="toggle-mode" type="button">Layout: Pages</button>
+    <button id="toggle-portals" type="button">Portals &amp; Dialogs: OFF</button>
+    <button id="toggle-print" type="button">Print Preview: OFF</button>
+    <span class="badge" id="status-badge">enabled=1 · preset=charcoal</span>
+  </div>
+
+  <div id="docs-chrome">
+    <div id="docs-header-container">
+      <div id="docs-header">
+        <div id="docs-titlebar-container">
+          <div id="docs-titlebar">
+            <div id="docs-branding-logo" title="Docs Logo">
+              <div class="docs-branding-icon-img docs-icon-docs-2026-36x36">D</div>
+            </div>
+            <input class="docs-title-input" value="Q4 Architecture &amp; Typography Spec" aria-label="Document title" />
+            <div class="docs-titlebar-buttons">
+              <div id="docs-sidekick-gen-ai-promo-button-container">
+                <div class="appsElementsSidekickEntryPointRoot" title="Ask Gemini">
+                  <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#4285f4" d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z"/></svg>
+                </div>
+              </div>
+              <span class="docs-icon-meet-2026-24x24" title="Meet">M</span>
+              <div id="workspace-onegoogle-pep-container">
+                <button type="button" class="javascriptMaterialdesignGm3WizButtonFilledTonal-button">Upgrade</button>
+              </div>
+              <div id="docs-titlebar-share-client-button">
+                <button type="button" class="scb-split-button">
+                  <span class="scb-button-icon apps-share-sprite">🔒</span>
+                  <span>Share</span>
+                </button>
+                <button type="button" id="scb-quick-actions-menu-button" aria-label="Quick sharing actions">▾</button>
+              </div>
+              <img class="gb_4 gb_q" id="avatar-img" alt="User avatar" />
+            </div>
+          </div>
+        </div>
+        <div id="docs-menubar">
+          <span class="menu-button">File</span>
+          <span class="menu-button">Edit</span>
+          <span class="menu-button">View</span>
+          <span class="menu-button">Insert</span>
+          <span class="menu-button">Format</span>
+          <span class="menu-button">Tools</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="docs-toolbar-wrapper">
+      <div id="docs-omnibox-toolbar">
+        <div class="assisted-actions-toolbar-omnibox">
+          <div class="docs-omnibox-autocomplete">
+            <input class="docs-omnibox-input" placeholder="Menus" aria-label="Search the menus" />
+          </div>
+        </div>
+      </div>
+      <div id="docs-primary-toolbars">
+        <div id="docs-toolbar" class="goog-toolbar">
+          <div class="goog-toolbar-button" id="undoButton">
+            <div class="goog-toolbar-button-outer-box"><div class="goog-toolbar-button-inner-box">
+              <span class="docs-icon-img-container docs-icon-img"></span>
+            </div></div>
+          </div>
+          <span class="goog-toolbar-separator"></span>
+          <div id="zoomSelect" class="goog-toolbar-combo-button docs-toolbar-zoom-combobox">
+            <div class="goog-toolbar-combo-button-outer-box"><div class="goog-toolbar-combo-button-inner-box">
+              <input class="goog-toolbar-combo-button-input" value="100%" aria-label="Zoom" />
+              <span class="goog-toolbar-menu-button-dropdown">▾</span>
+            </div></div>
+          </div>
+          <div id="headingStyleSelect" class="goog-toolbar-select">
+            <div class="goog-toolbar-menu-button-outer-box"><div class="goog-toolbar-menu-button-inner-box">
+              <span class="goog-toolbar-menu-button-caption">Normal text</span>
+              <span class="goog-toolbar-menu-button-dropdown">▾</span>
+            </div></div>
+          </div>
+          <div id="docs-font-family" class="goog-toolbar-menu-button">
+            <div class="goog-toolbar-menu-button-outer-box"><div class="goog-toolbar-menu-button-inner-box">
+              <span class="goog-toolbar-menu-button-caption">Arial</span>
+              <span class="goog-toolbar-menu-button-dropdown">▾</span>
+            </div></div>
+          </div>
+          <div id="fontSizeDecrement" class="goog-toolbar-button"><div class="goog-toolbar-button-outer-box"><div class="goog-toolbar-button-inner-box">−</div></div></div>
+          <div id="fontSizeSelect" class="goog-toolbar-combo-button"><input class="docs-font-size-input" value="11" aria-label="Font size" /></div>
+          <div id="fontSizeIncrement" class="goog-toolbar-button"><div class="goog-toolbar-button-outer-box"><div class="goog-toolbar-button-inner-box">+</div></div></div>
+          <span class="goog-toolbar-separator"></span>
+          <div class="goog-toolbar-toggle-button" id="boldButton"><div class="goog-toolbar-button-outer-box"><div class="goog-toolbar-button-inner-box"><strong>B</strong></div></div></div>
+          <div class="goog-toolbar-menu-button" id="textColorButton">
+            <div class="goog-toolbar-menu-button-outer-box"><div class="goog-toolbar-menu-button-inner-box">
+              <span class="goog-color-menu-button-indicator" id="default-color-bar" style="border-bottom-color: rgb(0, 0, 0);">A</span>
+            </div></div>
+          </div>
+          <div class="goog-toolbar-menu-button" id="customColorButton">
+            <div class="goog-toolbar-menu-button-outer-box"><div class="goog-toolbar-menu-button-inner-box">
+              <span class="goog-color-menu-button-indicator" id="custom-color-bar" style="border-bottom-color: rgb(217, 48, 37);">A</span>
+            </div></div>
+          </div>
+          <div id="docs-toolbar-mode-switcher" class="docs-toolbar-menu-button docs-mode-switcher">
+            <div class="goog-toolbar-menu-button-outer-box"><div class="goog-toolbar-menu-button-inner-box">
+              <span class="goog-toolbar-menu-button-label">Editing</span>
+              <span class="goog-toolbar-menu-button-dropdown">▾</span>
+            </div></div>
+          </div>
+        </div>
+      </div>
+      <div id="docs-side-toolbar"></div>
+    </div>
+  </div>
+
+  <div id="kix-horizontal-ruler-container">
+    <div id="kix-horizontal-ruler" class="docs-ruler-background">
+      <div class="docs-ruler-background-inner">
+        <div class="docs-ruler-face">
+          <div class="docs-ruler-face-inner">
+            <span>|</span><span>1</span><span>|</span><span>2</span><span>|</span><span>3</span><span>|</span><span>4</span><span>|</span><span>5</span><span>|</span><span>6</span><span>|</span><span>7</span><span>|</span>
+          </div>
+        </div>
+      </div>
+      <div class="docs-icon-ruler-first-indent-drag-blue500" title="First line indent"></div>
+    </div>
+  </div>
+
+  <div id="docs-editor-container">
+    <aside class="left-sidebar-container">
+      <div class="left-sidebar-container-content">
+        <div class="navigation-widget" id="nav-widget">
+          <div class="navigation-widget-hat">
+            <span>Document tabs</span>
+            <button type="button" class="navigation-widget-hat-close-button">←</button>
+          </div>
+          <div></div>
+          <div id="doc-tabs-shadow-host"></div>
+        </div>
+      </div>
+    </aside>
+
+    <main id="docs-editor">
+      <div class="kix-appview-editor-container">
+        <div class="kix-appview-editor" id="editor-root" style="background-color: rgb(255, 255, 255);">
+          <div class="kix-page-paginated" id="page-wrapper">
+            <div class="kix-page">
+              <div class="kix-page-content-wrapper">
+                <canvas id="doc-canvas" class="kix-canvas-tile-content" width="816" height="760"></canvas>
+                <div id="kix-current-user-cursor-caret" class="kix-cursor-caret" style="border-color: rgb(0, 0, 0);"></div>
+                <div id="collaborator-cursor-caret" class="kix-cursor-caret collaborator-caret" style="border-color: rgb(26, 115, 232);"></div>
+              </div>
+            </div>
+          </div>
+
+          <section id="portals-layer">
+            <div class="shell-menu goog-menu portal-box" id="portal-file-menu">
+              <div class="goog-menuitem apps-menuitem"><span>New</span><span class="goog-menuitem-accel">Ctrl+N</span></div>
+              <div class="goog-menuitem apps-menuitem apps-hoverable-menu-separator-top"><span>Page setup</span><span class="goog-submenu-arrow">▸</span></div>
+            </div>
+
+            <div class="docs-fontmenu portal-box" id="portal-font-menu">
+              <div class="docs-fontmenu-fonts">
+                <div class="goog-menuitem">Arial</div>
+                <div class="goog-menuitem">Roboto</div>
+              </div>
+            </div>
+
+            <div class="docs-material-colorpalette portal-box" id="portal-color-palette">
+              <div class="docs-colormenuitems"><div class="colormenuitems-no-color">None</div></div>
+              <div class="swatch-row">
+                <div class="docs-material-colorpalette-cell" style="background-color: rgb(217, 48, 37);"><div class="docs-material-colorpalette-colorswatch" style="background-color: rgb(217, 48, 37);"></div></div>
+                <div class="docs-material-colorpalette-cell" style="background-color: rgb(26, 115, 232);"><div class="docs-material-colorpalette-colorswatch" style="background-color: rgb(26, 115, 232);"></div></div>
+                <div class="docs-material-colorpalette-cell" style="background-color: rgb(52, 168, 83);"><div class="docs-material-colorpalette-colorswatch" style="background-color: rgb(52, 168, 83);"></div></div>
+              </div>
+            </div>
+
+            <div class="docs-toolbar-mode-switcher-menu portal-box" id="portal-mode-menu">
+              <div class="docs-toolbar-mode-switcher-menu-label">Editing</div>
+              <div class="docs-toolbar-mode-switcher-menu-description">Edit document directly</div>
+            </div>
+
+            <div class="inlineFabBubbleContainer docs-bubble-material portal-box" id="portal-inline-fab">
+              <button type="button" class="docs-gm3-icon-button">✨ Help me write</button>
+            </div>
+
+            <div class="docsLinkSmartinsertlinkBubble portal-box" id="portal-link-card">
+              <div class="docsLinkSmartinsertlinkCard">
+                <div class="appsElementsLinkInsertionCard">
+                  <div class="appsElementsLinkInsertionContent">https://docs.google.com/spec</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="docs-emoji-picker-bubble portal-box" id="portal-emoji-picker">
+              <div class="docsEmojisWizEmojiPickerTab">
+                <div class="appsElementsEmojipickerTab">🔥 🎨 📊 ✅ 🚀</div>
+              </div>
+            </div>
+
+            <div class="docs-smart-canvas-scrollable-inputless-insert-menu apps-search-menu portal-box" id="portal-smart-chips">
+              <div class="docs-modality-header-message-component">Building blocks</div>
+              <div class="docs-inline-insert-menu-item">Meeting notes</div>
+            </div>
+
+            <div class="appsDocsUiWizFindbarCard portal-box" id="portal-find-bar">
+              <div class="javascriptMaterialdesignGm3WizTextFieldOutlined-text-field">
+                <input class="javascriptMaterialdesignGm3WizTextFieldOutlined-text-field__input" value="contrast" aria-label="Find in document" />
+              </div>
+            </div>
+
+            <div class="javascriptMaterialdesignGm3WizDialog-dialog__surface portal-box" id="portal-word-count">
+              <div class="javascriptMaterialdesignGm3WizDialog-dialog__title"><strong>Word count</strong></div>
+              <div class="javascriptMaterialdesignGm3WizDialog-dialog__content">
+                <table class="javascriptMaterialdesignGm3WizDatatable-data-table">
+                  <tr class="javascriptMaterialdesignGm3WizDatatable-data-table__row">
+                    <td class="javascriptMaterialdesignGm3WizDatatable-data-table__cell">Words</td>
+                    <td class="javascriptMaterialdesignGm3WizDatatable-data-table__cell">412</td>
+                  </tr>
+                </table>
+                <button type="button" class="javascriptMaterialdesignGm3WizButtonText-button">Cancel</button>
+                <button type="button" class="javascriptMaterialdesignGm3WizButtonFilled-button">OK</button>
+              </div>
+            </div>
+
+            <div class="appsElementsSurfaceWrapperSurface appsElementsSideSheetRoot portal-box" id="portal-watermark-sheet">
+              <div class="appsElementsSideSheetHeader"><span class="appsElementsSideSheetTitle">Watermark</span></div>
+              <div class="appsElementsSideSheetContent">CONFIDENTIAL DRAFT</div>
+            </div>
+
+            <div class="docs-tiled-sidebar portal-box" id="portal-building-blocks">
+              <div class="docs-tiled-sidebar-header"><span id="docs-tiled-sidebar-title">Building blocks</span></div>
+              <div class="docs-tiled-sidebar-content">
+                <div class="building-blocks-category-tile">
+                  <div class="docs-sidebar-tile-header"><span class="docs-sidebar-tile-header-text">Meeting notes</span></div>
+                  <div class="building-block-card-content-container">
+                    <span class="building-block-card-name">Weekly sync template</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="appsElementsPositionedSurfaceContainer portal-box" id="portal-header-footer">
+              <div class="docsCowWizPositionedSurfaceSurface">
+                <div class="appsKixClientUiWizHeaderFooterSurfaceHeaderFooterSurface">
+                  <span class="appsKixClientUiWizHeaderFooterSurfaceDescription">Header · Different first page</span>
+                  <button type="button" class="appsKixClientUiWizHeaderFooterSurfaceOptionsButton">Options ▾</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="shell-tight-menu portal-box" id="portal-table-picker">
+              <div class="goog-dimension-picker">
+                <div><strong>Insert table</strong></div>
+                <div class="goog-dimension-picker-grid">
+                  <div class="goog-dimension-picker-highlighted"></div>
+                  <div class="goog-dimension-picker-highlighted"></div>
+                  <div class="goog-dimension-picker-unhighlighted"></div>
+                  <div class="goog-dimension-picker-unhighlighted"></div>
+                  <div class="goog-dimension-picker-highlighted"></div>
+                  <div class="goog-dimension-picker-highlighted"></div>
+                  <div class="goog-dimension-picker-unhighlighted"></div>
+                  <div class="goog-dimension-picker-unhighlighted"></div>
+                </div>
+                <div class="goog-dimension-picker-status">2 × 2</div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </main>
+
+    <aside id="docos-stream-view">
+      <div class="docos-anchoreddocoview">
+        <div class="docos-anchoreddocoview-internal">
+          <div class="docos-anchoreddocoview-content">
+            <div class="docos-replyview">
+              <img class="docos-avatar" id="comment-avatar" alt="Reviewer" />
+              <strong>Alex Rivera</strong>
+              <p>Canvas selection &amp; Shadow DOM tabs check out.</p>
+            </div>
+            <textarea class="docos-input-textarea" aria-label="Reply">Looks great!</textarea>
+          </div>
+        </div>
+      </div>
+
+      <div class="docos-anchoreddocoview" id="suggesting-card">
+        <div class="docos-replyview-suggest">
+          <div class="docos-anchoredreplyview-author"><strong>Suggesting mode</strong> <span class="docos-anchoredreplyview-timestamp">Just now</span></div>
+          <div class="appsDocsTextModeldiffJshtmlformatterBeforeEntryNonGm3">
+            <span class="appsDocsTextModeldiffJshtmlformatterBeforeLabelNonGm3">Replace:</span>
+            <span class="appsDocsTextModeldiffJshtmlformatterBeforeUserContent">"legacy"</span>
+          </div>
+          <div style="margin-top:8px;">
+            <button type="button" class="docos-accept-suggestion">✓ Accept</button>
+            <button type="button" class="docos-reject-suggestion">✕ Reject</button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <aside class="companion-app-switcher-container companion-theme-light">
+      <div class="app-switcher-button-icon-container" title="Keep" id="companion-keep-icon">
+        <span style="display:inline-block;width:16px;height:16px;background:#fbbc04;border-radius:3px;"></span>
+      </div>
+      <div aria-label="Get add-ons">
+        <div class="app-switcher-button-icon-container" id="companion-addons-plus">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="#1f1f1f" d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    // Mount real open Shadow DOM for Document Tabs (.navigation-widget > div:nth-child(3))
+    (function mountDocumentTabsShadowDom() {
+      const host = document.getElementById('doc-tabs-shadow-host');
+      const sr = host.attachShadow({ mode: 'open' });
+      const style = document.createElement('style');
+      style.textContent = `
+        :host { display: block; }
+        .tabs-root { background: #ffffff; color: #1f1f1f; border-radius: 10px; padding: 8px; }
+        .tabs-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; color: #1f1f1f; }
+        .tab-pill { background: #d3e3fd; color: #041e49; border-radius: 999px; padding: 6px 12px; font-weight: 600; font-size: 13px; display: flex; justify-content: space-between; }
+        .outline-hint { color: #5f6368; font-size: 12px; margin-top: 10px; }
+      `;
+      const root = document.createElement('div');
+      root.className = 'tabs-root';
+      root.innerHTML =
+        '<div class="tabs-header"><span>Tabs</span><span class="tab-add-icon">+</span></div>' +
+        '<div class="tab-pill active"><span>Tab 1</span><span>⋮</span></div>' +
+        '<div class="outline-hint">Headings you add to the document will appear here.</div>';
+      sr.appendChild(style);
+      sr.appendChild(root);
+    })();
+
+    function svgDataUri(svg) {
+      return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+    }
+
+    const avatarUri = svgDataUri(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64">' +
+      '<rect width="64" height="64" fill="#1a73e8"/>' +
+      '<circle cx="32" cy="24" r="12" fill="#fbbc04"/>' +
+      '<path d="M12 58c4-14 36-14 40 0z" fill="#34a853"/></svg>'
+    );
+    document.getElementById('avatar-img').src = avatarUri;
+    document.getElementById('comment-avatar').src = avatarUri;
+
+    // Deterministic embedded raster PNG image (from data URI so drawImage is non-volatile and bit-exact)
+    const embedImgCanvas = document.createElement('canvas');
+    embedImgCanvas.width = 240;
+    embedImgCanvas.height = 130;
+    const ictx = embedImgCanvas.getContext('2d');
+    ictx.fillStyle = '#38bdf8';
+    ictx.fillRect(0, 0, 240, 130);
+    ictx.fillStyle = '#ef4444';
+    ictx.fillRect(24, 24, 60, 80);
+    ictx.fillStyle = '#22c55e';
+    ictx.fillRect(100, 40, 60, 64);
+    ictx.fillStyle = '#f97316';
+    ictx.fillRect(176, 56, 40, 48);
+
+    const photoImg = new Image();
+    const canvas = document.getElementById('doc-canvas');
+    const ctx = canvas.getContext('2d');
+
+    function renderDocCanvas() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // 1. White document page
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, 816, 760);
+
+      // 2. Canvas-drawn translucent blue selection + unfocused dark selection
+      ctx.fillStyle = 'rgba(172, 206, 247, 0.55)';
+      ctx.fillRect(62, 118, 140, 26);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.15)';
+      ctx.fillRect(216, 118, 130, 26);
+
+      // 3. Watermark
+      ctx.save();
+      ctx.translate(408, 380);
+      ctx.rotate(-0.45);
+      ctx.font = 'bold 56px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#d9d9d9';
+      ctx.fillText('CONFIDENTIAL DRAFT', 0, 0);
+      ctx.restore();
+
+      // 4. Dark banner with white text
+      ctx.fillStyle = '#1a365d';
+      ctx.fillRect(56, 36, 704, 54);
+      ctx.font = 'bold 20px system-ui, sans-serif';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillText('Google Docs Dark Mode — 2026 GM3 Verification', 74, 70);
+
+      // 5. Body text
+      ctx.font = '16px system-ui, sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('Selected text    Unfocused selection stays readable.', 64, 138);
+      ctx.fillStyle = '#202124';
+      ctx.fillText('Primary black body copy (#202124) with secondary note:', 64, 170);
+      ctx.fillStyle = '#666666';
+      ctx.fillText('Secondary gray metadata (#666666).', 64, 198);
+
+      // 6. Colored text
+      const colored = [
+        ['#1155cc', 'Link Blue'],
+        ['#990000', 'Crimson'],
+        ['#274e13', 'Forest'],
+        ['#674ea7', 'Violet'],
+        ['#b45f06', 'Amber'],
+      ];
+      let cx = 64;
+      for (const [c, label] of colored) {
+        ctx.fillStyle = c;
+        ctx.fillText(label, cx, 232);
+        cx += 135;
+      }
+
+      // 7. Highlighters
+      const highs = [
+        ['#ffff00', 'Yellow'],
+        ['#cfe2f3', 'Blue'],
+        ['#d9ead3', 'Green'],
+        ['#f4cccc', 'Pink'],
+      ];
+      let hx = 64;
+      for (const [bg, label] of highs) {
+        ctx.fillStyle = bg;
+        ctx.fillRect(hx, 258, 150, 28);
+        ctx.fillStyle = '#000000';
+        ctx.fillText(label, hx + 10, 277);
+        hx += 168;
+      }
+
+      // 8. Bullet, thin underline, spelling & grammar squiggles
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(68, 314, 7, 7);
+      ctx.fillText('Bullet + underline + squiggles:', 86, 322);
+      ctx.fillRect(86, 326, 95, 1.5);
+
+      ctx.strokeStyle = '#d93025';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let x = 220; x <= 320; x += 6) {
+        const y = x % 12 === 0 ? 327 : 330;
+        if (x === 220) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = '#1a73e8';
+      ctx.beginPath();
+      for (let x = 340; x <= 440; x += 6) {
+        const y = x % 12 === 0 ? 327 : 330;
+        if (x === 340) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+
+      // 9. Table
+      ctx.fillStyle = '#f1f3f4';
+      ctx.fillRect(64, 360, 400, 34);
+      ctx.fillStyle = '#000000';
+      ctx.fillText('Metric', 78, 382);
+      ctx.fillText('Contrast', 278, 382);
+      ctx.fillText('Primary Text', 78, 418);
+      ctx.fillText('>= 12:1', 278, 418);
+      ctx.fillStyle = '#cccccc';
+      ctx.fillRect(264, 360, 1, 74);
+      ctx.fillRect(64, 394, 400, 1);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(64, 360, 400, 1.5);
+      ctx.fillRect(64, 434, 400, 1.5);
+      ctx.fillRect(64, 360, 1.5, 75);
+      ctx.fillRect(464, 360, 1.5, 75);
+
+      // 10. Color Emojis
+      ctx.font = '24px system-ui, "Segoe UI Emoji", sans-serif';
+      ctx.fillStyle = '#000000';
+      ctx.fillText('Emojis: 🔥 🎨 📊 ✅ 🚀', 64, 488);
+
+      // 11. Embedded raster image (drawImage from data-URI HTMLImageElement)
+      ctx.drawImage(photoImg, 494, 360, 240, 130);
+
+      // 12. Canvas-drawn Smart Chip Pills (Templates, Meeting notes, Email draft, More) + Path2D icons
+      const chipPills = [
+        { x: 64, w: 122, bg: '#edf2fa', iconColor: '#1f1f1f', label: 'Templates' },
+        { x: 198, w: 150, bg: '#d3e3fd', iconColor: '#041e49', label: 'Meeting notes' },
+        { x: 360, w: 126, bg: '#edf2fa', iconColor: '#1f1f1f', label: 'Email draft' },
+        { x: 498, w: 86, bg: '#edf2fa', iconColor: '#1f1f1f', label: 'More' },
+      ];
+      ctx.font = '500 13px system-ui, sans-serif';
+      for (const pill of chipPills) {
+        ctx.beginPath();
+        ctx.roundRect(pill.x, 518, pill.w, 30, 15);
+        ctx.fillStyle = pill.bg;
+        ctx.fill();
+
+        // 16x16 Path2D vector icon inside pill (Meeting notes icon center at 224, 533)
+        const iconPath = new Path2D(
+          `M${pill.x + 18} 526 H${pill.x + 34} V542 H${pill.x + 18} Z`
+        );
+        ctx.fillStyle = pill.iconColor;
+        ctx.fill(iconPath);
+
+        ctx.fillStyle = '#041e49';
+        ctx.fillText(pill.label, pill.x + 42, 538);
+      }
+
+      // 13. Canvas-drawn Meeting Notes hover preview card (#f8f9fa card + #e8eaed Smart Chips)
+      ctx.fillStyle = '#f8f9fa';
+      ctx.fillRect(64, 566, 390, 156);
+      ctx.strokeStyle = '#dadce0';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(64, 566, 390, 156);
+
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillStyle = '#202124';
+      ctx.fillText('Meeting notes', 84, 594);
+
+      // Thick-stroked #e8eaed capsule chip ("Date" — sampled at 162, 634)
+      ctx.beginPath();
+      ctx.moveTo(96, 634);
+      ctx.lineTo(170, 634);
+      ctx.strokeStyle = '#e8eaed';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 22;
+      ctx.stroke();
+      ctx.lineCap = 'butt';
+      ctx.lineWidth = 1;
+
+      const dateIcon = new Path2D('M92 627 H104 V641 H92 Z');
+      ctx.fillStyle = '#1f1f1f';
+      ctx.fill(dateIcon);
+      ctx.font = '13px system-ui, sans-serif';
+      ctx.fillStyle = '#202124';
+      ctx.fillText('Date', 112, 639);
+
+      // Path-filled #e8eaed capsule chips ("Calendar event" sampled at 265, 634, and "Person")
+      ctx.beginPath();
+      ctx.roundRect(190, 623, 146, 22, 11);
+      ctx.fillStyle = '#e8eaed';
+      ctx.fill();
+      const calIcon = new Path2D('M200 627 H212 V641 H200 Z');
+      ctx.fillStyle = '#1f1f1f';
+      ctx.fill(calIcon);
+      ctx.fillStyle = '#202124';
+      ctx.fillText('Calendar event', 218, 639);
+
+      ctx.beginPath();
+      ctx.roundRect(346, 623, 92, 22, 11);
+      ctx.fillStyle = '#e8eaed';
+      ctx.fill();
+      const personIcon = new Path2D('M356 627 H368 V641 H356 Z');
+      ctx.fillStyle = '#1f1f1f';
+      ctx.fill(personIcon);
+      ctx.fillStyle = '#202124';
+      ctx.fillText('Person', 374, 639);
+
+      ctx.fillStyle = '#5f6368';
+      ctx.fillText('Attendees: @Alex Rivera · Notes & action items', 84, 682);
+
+      window.__harnessReady = true;
+    }
+
+    photoImg.onload = renderDocCanvas;
+    photoImg.src = embedImgCanvas.toDataURL('image/png');
+
+    // Interactive Controls
+    const root = document.documentElement;
+    const toggleDarkBtn = document.getElementById('toggle-dark');
+    const presetSelect = document.getElementById('preset-select');
+    const toggleModeBtn = document.getElementById('toggle-mode');
+    const togglePortalsBtn = document.getElementById('toggle-portals');
+    const togglePrintBtn = document.getElementById('toggle-print');
+    const badge = document.getElementById('status-badge');
+
+    function updateBadge() {
+      badge.textContent = `enabled=${root.dataset.gddmEnabled} · preset=${root.dataset.gddmPreset}`;
+    }
+
+    toggleDarkBtn.addEventListener('click', () => {
+      const next = root.dataset.gddmEnabled === '1' ? '0' : '1';
+      root.dataset.gddmEnabled = next;
+      toggleDarkBtn.textContent = `Dark Mode: ${next === '1' ? 'ON' : 'OFF'}`;
+      updateBadge();
+    });
+
+    presetSelect.addEventListener('change', () => {
+      root.dataset.gddmPreset = presetSelect.value;
+      updateBadge();
+    });
+
+    let pageless = false;
+    const pageWrapper = document.getElementById('page-wrapper');
+    toggleModeBtn.addEventListener('click', () => {
+      pageless = !pageless;
+      document.body.classList.toggle('docs-body-pageless', pageless);
+      pageWrapper.className = pageless ? 'kix-pageless-content' : 'kix-page-paginated';
+      toggleModeBtn.textContent = `Layout: ${pageless ? 'Pageless' : 'Pages'}`;
+    });
+
+    let showPortals = false;
+    togglePortalsBtn.addEventListener('click', () => {
+      showPortals = !showPortals;
+      document.body.classList.toggle('show-portals', showPortals);
+      togglePortalsBtn.textContent = `Portals & Dialogs: ${showPortals ? 'ON' : 'OFF'}`;
+    });
+
+    let simPrint = false;
+    togglePrintBtn.addEventListener('click', () => {
+      simPrint = !simPrint;
+      togglePrintBtn.textContent = `Print Preview: ${simPrint ? 'ON' : 'OFF'}`;
+      window.dispatchEvent(new Event(simPrint ? 'beforeprint' : 'afterprint'));
+    });
+  </script>
+</body>
+</html>
