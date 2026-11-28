@@ -1,1617 +1,753 @@
 (function () {
-  'use strict';
+'use strict';
 
-  const COLOR_ENGINE_SYMBOL = Symbol.for('gddm.colorEngine.v1');
-  const VALID_ENABLED = new Set(['0', '1']);
-  const VALID_PRESETS = new Set(['charcoal', 'slate', 'midnight']);
-  const MAX_ACTIVE_TILES = 24;
-  const MAX_SHADOW_ROOTS = 32;
-  const MAX_OPS_PER_TILE = 4000;
-  const EXCLUDED_SELECTOR = '.docs-material-hsv-color-picker, .docs-color-picker, .kix-embeddedobject';
-  const KIX_CONTAINER_SELECTOR = '.kix-appview-editor, .kix-rotatingtilemanager, .kix-pageless-content';
-  const SHADOW_HOST_SELECTOR = '.navigation-widget, .left-sidebar-container, .docs-material';
+const CE_SYM = Symbol.for('gddm.colorEngine.v1');
+const VALID_ENABLED = new Set(['0', '1']);
+const VALID_PRESETS = new Set(['charcoal', 'slate', 'midnight']);
+const MAX_ACTIVE_TILES = 48;
+const MAX_SHADOW_ROOTS = 32;
+const MAX_OPS_PER_TILE = 4000;
+const EXCLUDED_SEL = '.docs-material-hsv-color-picker,.docs-color-picker,.kix-embeddedobject';
+const KIX_SEL = '.kix-appview-editor,.kix-rotatingtilemanager,.kix-pageless-content';
+const SHADOW_HOST_SEL = '.navigation-widget,.left-sidebar-container,.docs-material';
 
-  const patchedPrototypes = new WeakMap();
-  const patchedCanvasPrototypes = new WeakMap();
-  const patchedElementPrototypes = new WeakMap();
-  const patchedPath2DPrototypes = new WeakSet();
-  const path2DBoxes = new WeakMap();
-  const activeInstances = new WeakMap();
+const SNAP_BASE = ['globalAlpha', 'globalCompositeOperation', 'filter', 'shadowBlur'];
+const SNAP_SHADOW = ['shadowColor', 'shadowOffsetX', 'shadowOffsetY'];
+const SNAP_TEXT = ['font', 'textAlign', 'textBaseline', 'direction', 'letterSpacing', 'wordSpacing'];
+const SNAP_STROKE = ['lineWidth', 'lineCap', 'lineJoin', 'miterLimit', 'lineDashOffset'];
+const ALL_STYLE_PROPS = [].concat(SNAP_BASE, SNAP_SHADOW, SNAP_TEXT, SNAP_STROKE, ['imageSmoothingEnabled']);
+const REPLAY_RESET_PROPS = { globalAlpha: 1, globalCompositeOperation: 'source-over', shadowBlur: 0, shadowOffsetX: 0, shadowOffsetY: 0, shadowColor: 'rgba(0, 0, 0, 0)', filter: 'none', imageSmoothingEnabled: true, lineDash: [] };
+const SIMPLE_CALLS = ['scale', 'rotate', 'translate', 'transform', 'setTransform', 'resetTransform'];
 
-  function installCanvasEngine(env) {
-    const win = env && env.window !== undefined ? env.window : typeof window !== 'undefined' ? window : globalThis;
-    const doc = env && env.document !== undefined ? env.document : typeof document !== 'undefined' ? document : null;
-    const colorEngine = env && env.colorEngine !== undefined ? env.colorEngine : null;
+function expandBox(s, x, y) {
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (!s.pathBox) s.pathBox = [x, y, x, y];
+  else {
+    if (x < s.pathBox[0]) s.pathBox[0] = x;
+    if (y < s.pathBox[1]) s.pathBox[1] = y;
+    if (x > s.pathBox[2]) s.pathBox[2] = x;
+    if (y > s.pathBox[3]) s.pathBox[3] = y;
+  }
+}
 
-    if (!colorEngine || typeof colorEngine.transformColor !== 'function') {
-      return null;
-    }
+const PATH_UPDATERS = {
+  moveTo: (s, a) => { expandBox(s, a[0], a[1]); s.curX = s.subpathStartX = a[0]; s.curY = s.subpathStartY = a[1]; },
+  lineTo: (s, a) => { expandBox(s, a[0], a[1]); s.curX = a[0]; s.curY = a[1]; },
+  rect: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[0] + a[2], a[1] + a[3]); },
+  roundRect: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[0] + a[2], a[1] + a[3]); },
+  arc: (s, a) => { const r = Math.abs(a[2]); expandBox(s, a[0] - r, a[1] - r); expandBox(s, a[0] + r, a[1] + r); },
+  arcTo: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[2], a[3]); s.curX = a[2]; s.curY = a[3]; },
+  ellipse: (s, a) => { const r = Math.max(Math.abs(a[2]), Math.abs(a[3])); expandBox(s, a[0] - r, a[1] - r); expandBox(s, a[0] + r, a[1] + r); },
+  bezierCurveTo: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[2], a[3]); expandBox(s, a[4], a[5]); s.curX = a[4]; s.curY = a[5]; },
+  quadraticCurveTo: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[2], a[3]); s.curX = a[2]; s.curY = a[3]; }
+};
 
-    const CanvasCtx2D =
-      (env && env.CanvasRenderingContext2D) ||
-      (win && win.CanvasRenderingContext2D) ||
-      (typeof CanvasRenderingContext2D !== 'undefined' ? CanvasRenderingContext2D : null);
+const patchedProtos = new WeakMap(), patchedCanvases = new WeakMap(), patchedElems = new WeakMap();
+const patchedPath2Ds = new WeakSet(), path2DBoxes = new WeakMap(), activeInstances = new WeakMap();
 
-    if (CanvasCtx2D && activeInstances.has(CanvasCtx2D.prototype)) {
-      return activeInstances.get(CanvasCtx2D.prototype);
-    }
+function installCanvasEngine(env) {
+  const win = env && env.window !== undefined ? env.window : typeof window !== 'undefined' ? window : globalThis;
+  const doc = env && env.document !== undefined ? env.document : typeof document !== 'undefined' ? document : null;
+  const ce = env && env.colorEngine !== undefined ? env.colorEngine : null;
+  if (!ce || typeof ce.transformColor !== 'function') return null;
 
-    const OffscreenCtx2D =
-      (env && env.OffscreenCanvasRenderingContext2D) ||
-      (win && win.OffscreenCanvasRenderingContext2D) ||
-      (typeof OffscreenCanvasRenderingContext2D !== 'undefined' ? OffscreenCanvasRenderingContext2D : null);
+  const getCtor = (k, g) => (env && env[k]) || (win && win[k]) || g;
+  const CanvasCtx2D = getCtor('CanvasRenderingContext2D', typeof CanvasRenderingContext2D !== 'undefined' ? CanvasRenderingContext2D : null);
+  if (CanvasCtx2D && activeInstances.has(CanvasCtx2D.prototype)) return activeInstances.get(CanvasCtx2D.prototype);
 
-    const HTMLCanvasCtor =
-      (env && env.HTMLCanvasElement) ||
-      (win && win.HTMLCanvasElement) ||
-      (typeof HTMLCanvasElement !== 'undefined' ? HTMLCanvasElement : null);
+  const OffscreenCtx2D = getCtor('OffscreenCanvasRenderingContext2D', typeof OffscreenCanvasRenderingContext2D !== 'undefined' ? OffscreenCanvasRenderingContext2D : null);
+  const HTMLCanvasCtor = getCtor('HTMLCanvasElement', typeof HTMLCanvasElement !== 'undefined' ? HTMLCanvasElement : null);
+  const OffscreenCanvasCtor = getCtor('OffscreenCanvas', typeof OffscreenCanvas !== 'undefined' ? OffscreenCanvas : null);
+  const MutationObserverCtor = getCtor('MutationObserver', typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+  const ElementCtor = getCtor('Element', typeof Element !== 'undefined' ? Element : null);
+  const CSSStyleSheetCtor = getCtor('CSSStyleSheet', typeof CSSStyleSheet !== 'undefined' ? CSSStyleSheet : null);
+  const Path2DCtor = getCtor('Path2D', typeof Path2D !== 'undefined' ? Path2D : null);
 
-    const OffscreenCanvasCtor =
-      (env && env.OffscreenCanvas) ||
-      (win && win.OffscreenCanvas) ||
-      (typeof OffscreenCanvas !== 'undefined' ? OffscreenCanvas : null);
+  let currentEnabled = false, currentPreset = 'charcoal', isPrinting = false, isReplaying = false;
+  const ctxStates = new WeakMap(), bypassCtx = new WeakSet(), tileLogs = new WeakMap();
+  const kixCache = new WeakMap(), canvasGen = new WeakMap(), activeTiles = new Set();
 
-    const MutationObserverCtor =
-      (env && env.MutationObserver) ||
-      (win && win.MutationObserver) ||
-      (typeof MutationObserver !== 'undefined' ? MutationObserver : null);
+  function makeWeakRef(obj) {
+    const C = (win && typeof win.WeakRef === 'function' && win.WeakRef) || (typeof WeakRef === 'function' ? WeakRef : null);
+    return C && obj && (typeof obj === 'object' || typeof obj === 'function') ? new C(obj) : { deref: () => obj };
+  }
 
-    const ElementCtor =
-      (env && env.Element) ||
-      (win && win.Element) ||
-      (typeof Element !== 'undefined' ? Element : null);
+  function syncStateFromDom() {
+    const root = doc && doc.documentElement;
+    if (!root) { currentEnabled = false; currentPreset = 'charcoal'; return; }
+    const en = typeof root.getAttribute === 'function' ? root.getAttribute('data-gddm-enabled') : root.dataset && root.dataset.gddmEnabled;
+    const pr = typeof root.getAttribute === 'function' ? root.getAttribute('data-gddm-preset') : root.dataset && root.dataset.gddmPreset;
+    currentEnabled = VALID_ENABLED.has(en) && en === '1';
+    currentPreset = VALID_PRESETS.has(pr) ? pr : 'charcoal';
+  }
 
-    const CSSStyleSheetCtor =
-      (env && env.CSSStyleSheet) ||
-      (win && win.CSSStyleSheet) ||
-      (typeof CSSStyleSheet !== 'undefined' ? CSSStyleSheet : null);
+  const isDarkActive = () => currentEnabled && !isPrinting;
 
-    const Path2DCtor =
-      (env && env.Path2D) ||
-      (win && win.Path2D) ||
-      (typeof Path2D !== 'undefined' ? Path2D : null);
-
-    const raf =
-      (env && env.requestAnimationFrame) ||
-      (win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null);
-
-    const WeakRefCtor = typeof WeakRef === 'function' ? WeakRef : null;
-
-    let currentEnabled = false;
-    let currentPreset = 'charcoal';
-    let isPrinting = false;
-    let isReplaying = false;
-    let pendingRafId = null;
-
-    const contextStates = new WeakMap();
-    const bypassingContexts = new WeakSet();
-    const tileLogs = new WeakMap();
-    const activeTiles = new Set(); // Set<WeakRef<HTMLCanvasElement>>
-
-    function makeWeakRef(obj) {
-      if (WeakRefCtor && obj && (typeof obj === 'object' || typeof obj === 'function')) {
-        return new WeakRefCtor(obj);
-      }
-      return { deref: () => obj };
-    }
-
-    function syncStateFromDom() {
-      const root = doc && doc.documentElement;
-      if (!root) {
-        currentEnabled = false;
-        currentPreset = 'charcoal';
-        return;
-      }
-      const rawEnabled =
-        typeof root.getAttribute === 'function'
-          ? root.getAttribute('data-gddm-enabled')
-          : root.dataset && root.dataset.gddmEnabled;
-      const rawPreset =
-        typeof root.getAttribute === 'function'
-          ? root.getAttribute('data-gddm-preset')
-          : root.dataset && root.dataset.gddmPreset;
-
-      currentEnabled = VALID_ENABLED.has(rawEnabled) && rawEnabled === '1';
-      currentPreset = VALID_PRESETS.has(rawPreset) ? rawPreset : 'charcoal';
-    }
-
-    function isDarkActive() {
-      return currentEnabled && !isPrinting;
-    }
-
-    function isKixCanvas(canvas) {
-      if (!canvas) return false;
-      try {
-        if (typeof canvas.closest === 'function' && canvas.closest(EXCLUDED_SELECTOR)) {
-          return false;
-        }
-        if (canvas.classList && typeof canvas.classList.contains === 'function' && canvas.classList.contains('kix-canvas-tile-content')) {
-          return true;
-        }
-        if (canvas.isConnected && typeof canvas.closest === 'function' && canvas.closest(KIX_CONTAINER_SELECTOR)) {
-          return true;
-        }
-      } catch (_) {
+  function isKixCanvas(canvas) {
+    if (!canvas) return false;
+    const cached = kixCache.get(canvas);
+    if (cached !== undefined) return cached;
+    try {
+      if (typeof canvas.closest === 'function' && canvas.closest(EXCLUDED_SEL)) {
+        if (canvas.isConnected) kixCache.set(canvas, false);
         return false;
       }
-      return false;
-    }
-
-    function isVolatileSource(source) {
-      if (!source) return false;
-      if (HTMLCanvasCtor && source instanceof HTMLCanvasCtor) return true;
-      if (OffscreenCanvasCtor && source instanceof OffscreenCanvasCtor) return true;
-      if (typeof source.tagName === 'string' && source.tagName.toUpperCase() === 'CANVAS') return true;
-      return false;
-    }
-
-    function pruneActiveTiles() {
-      for (const ref of activeTiles) {
-        const canvas = ref.deref();
-        if (!canvas) {
-          activeTiles.delete(ref);
-          continue;
-        }
-        const tile = tileLogs.get(canvas);
-        if (tile && canvas.isConnected) {
-          tile.wasConnected = true;
-        }
-        if (tile && tile.wasConnected && !canvas.isConnected) {
-          activeTiles.delete(ref);
-        }
-      }
-      while (activeTiles.size > MAX_ACTIVE_TILES) {
-        const oldest = activeTiles.values().next().value;
-        activeTiles.delete(oldest);
-      }
-    }
-
-    function getOrCreateTileLog(canvas) {
-      let tile = tileLogs.get(canvas);
-      if (!tile) {
-        tile = {
-          ops: [],
-          overflow: false,
-          hasVolatileSource: false,
-          wasConnected: Boolean(canvas.isConnected),
-          ref: makeWeakRef(canvas)
-        };
-        tileLogs.set(canvas, tile);
-      } else if (canvas.isConnected) {
-        tile.wasConnected = true;
-      }
-      if (!activeTiles.has(tile.ref)) {
-        activeTiles.add(tile.ref);
-        if (activeTiles.size > MAX_ACTIVE_TILES) {
-          pruneActiveTiles();
-        }
-      }
-      return tile;
-    }
-
-    function clearTileLog(canvas) {
-      const tile = tileLogs.get(canvas);
-      if (tile) {
-        tile.ops.length = 0;
-        tile.overflow = false;
-        tile.hasVolatileSource = false;
-      }
-    }
-
-    function getTransformScale(ctx) {
-      if (typeof ctx.getTransform === 'function') {
-        try {
-          const m = ctx.getTransform();
-          if (m) {
-            const sx = Math.hypot(m.a || 0, m.b || 0);
-            const sy = Math.hypot(m.c || 0, m.d || 0);
-            return { sx: sx || 1, sy: sy || 1, m };
-          }
-        } catch (_) {
-          // ignore
-        }
-      }
-      return { sx: 1, sy: 1, m: null };
-    }
-
-    function getCssScale(ctx) {
-      const { sx, sy, m } = getTransformScale(ctx);
-      const dpr = win && typeof win.devicePixelRatio === 'number' && win.devicePixelRatio > 0
-        ? win.devicePixelRatio
-        : 1;
-      return {
-        cssSx: sx / dpr,
-        cssSy: sy / dpr,
-        dpr,
-        sx,
-        sy,
-        m
-      };
-    }
-
-    function getTransformedRectCoverage(ctx, canvas, x, y, w, h) {
-      if (!canvas || !canvas.width || !canvas.height) return 0;
-      const cw = canvas.width;
-      const ch = canvas.height;
-      const canvasArea = cw * ch;
-      if (canvasArea <= 0) return 0;
-
-      const { m } = getTransformScale(ctx);
-      let minX, minY, maxX, maxY;
-      if (m) {
-        const pts = [
-          [x, y],
-          [x + w, y],
-          [x, y + h],
-          [x + w, y + h]
-        ];
-        minX = Infinity;
-        minY = Infinity;
-        maxX = -Infinity;
-        maxY = -Infinity;
-        for (let i = 0; i < 4; i++) {
-          const px = pts[i][0];
-          const py = pts[i][1];
-          const tx = (m.a || 0) * px + (m.c || 0) * py + (m.e || 0);
-          const ty = (m.b || 0) * px + (m.d || 0) * py + (m.f || 0);
-          if (tx < minX) minX = tx;
-          if (ty < minY) minY = ty;
-          if (tx > maxX) maxX = tx;
-          if (ty > maxY) maxY = ty;
-        }
-      } else {
-        minX = Math.min(x, x + w);
-        maxX = Math.max(x, x + w);
-        minY = Math.min(y, y + h);
-        maxY = Math.max(y, y + h);
-      }
-
-      const cx1 = Math.max(0, minX);
-      const cy1 = Math.max(0, minY);
-      const cx2 = Math.min(cw, maxX);
-      const cy2 = Math.min(ch, maxY);
-      if (cx2 <= cx1 || cy2 <= cy1) return 0;
-      return ((cx2 - cx1) * (cy2 - cy1)) / canvasArea;
-    }
-
-    function isDarkInkColor(rawStyle) {
-      if (typeof rawStyle !== 'string') return false;
-      const parsed = colorEngine.parseColor(rawStyle);
-      if (!parsed || parsed.a === 0) return false;
-      return colorEngine.relativeLuminance(parsed) < 0.22;
-    }
-
-    function classifyDimensions(ctx, w, h, rawStyle, maxGlyphPx) {
-      const { cssSx, cssSy } = getCssScale(ctx);
-      const cssW = Math.abs(w) * cssSx;
-      const cssH = Math.abs(h) * cssSy;
-      if (Math.min(cssW, cssH) <= 4.5) return 'thin-rule';
-      if (Math.max(cssW, cssH) <= maxGlyphPx && isDarkInkColor(rawStyle)) return 'glyph-shape';
-      return 'surface';
-    }
-
-    function classifyFillRect(ctx, x, y, w, h, rawStyle) {
-      return classifyDimensions(ctx, w, h, rawStyle, 20);
-    }
-
-    function classifyFillPath(ctx, state, rawStyle, pathArg) {
-      let box = null;
-      if (pathArg && typeof pathArg === 'object') {
-        box = path2DBoxes.get(pathArg) || null;
-        if (!box) {
-          return isDarkInkColor(rawStyle) ? 'glyph-shape' : 'surface';
-        }
-      } else {
-        box = state.pathBox;
-      }
-      if (!box) return 'surface';
-      return classifyDimensions(ctx, box[2] - box[0], box[3] - box[1], rawStyle, 28);
-    }
-
-    function isOpaqueFill(ctx, rawStyle) {
-      if (typeof ctx.globalAlpha === 'number' && ctx.globalAlpha < 0.999) return false;
-      if (ctx.globalCompositeOperation && ctx.globalCompositeOperation !== 'source-over') return false;
-      if (typeof rawStyle !== 'string') return false;
-      const parsed = colorEngine.parseColor(rawStyle);
-      return Boolean(parsed && parsed.a >= 0.999);
-    }
-
-    function expandBox(state, x, y) {
-      if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y)) return;
-      if (!state.pathBox) {
-        state.pathBox = [x, y, x, y];
-      } else {
-        if (x < state.pathBox[0]) state.pathBox[0] = x;
-        if (y < state.pathBox[1]) state.pathBox[1] = y;
-        if (x > state.pathBox[2]) state.pathBox[2] = x;
-        if (y > state.pathBox[3]) state.pathBox[3] = y;
-      }
-    }
-
-    function snapshotStyleProps(ctx) {
-      return {
-        font: ctx.font,
-        textAlign: ctx.textAlign,
-        textBaseline: ctx.textBaseline,
-        direction: ctx.direction,
-        globalAlpha: ctx.globalAlpha,
-        globalCompositeOperation: ctx.globalCompositeOperation,
-        lineWidth: ctx.lineWidth,
-        lineCap: ctx.lineCap,
-        lineJoin: ctx.lineJoin,
-        miterLimit: ctx.miterLimit,
-        lineDashOffset: ctx.lineDashOffset
-      };
-    }
-
-    function applyStyleProps(ctx, snap) {
-      if (!snap) return;
-      if (snap.font !== undefined) ctx.font = snap.font;
-      if (snap.textAlign !== undefined) ctx.textAlign = snap.textAlign;
-      if (snap.textBaseline !== undefined) ctx.textBaseline = snap.textBaseline;
-      if (snap.direction !== undefined) ctx.direction = snap.direction;
-      if (snap.globalAlpha !== undefined) ctx.globalAlpha = snap.globalAlpha;
-      if (snap.globalCompositeOperation !== undefined) ctx.globalCompositeOperation = snap.globalCompositeOperation;
-      if (snap.lineWidth !== undefined) ctx.lineWidth = snap.lineWidth;
-      if (snap.lineCap !== undefined) ctx.lineCap = snap.lineCap;
-      if (snap.lineJoin !== undefined) ctx.lineJoin = snap.lineJoin;
-      if (snap.miterLimit !== undefined) ctx.miterLimit = snap.miterLimit;
-      if (snap.lineDashOffset !== undefined) ctx.lineDashOffset = snap.lineDashOffset;
-    }
-
-    function recordOp(ctx, op) {
-      if (isReplaying) return;
-      const canvas = ctx.canvas;
-      if (!isKixCanvas(canvas)) return;
-      const tile = getOrCreateTileLog(canvas);
-      if (tile.overflow) return;
-      if (tile.ops.length >= MAX_OPS_PER_TILE) {
-        tile.overflow = true;
-        return;
-      }
-      tile.ops.push(op);
-    }
-
-    const runtime = {
-      colorEngine,
-      contextStates,
-      bypassingContexts,
-      isDarkActive,
-      getPreset: () => currentPreset,
-      isKixCanvas,
-      recordOp,
-      clearTileLog,
-      getOrCreateTileLog,
-      isReplaying: () => isReplaying,
-      isOpaqueFill,
-      getCssScale,
-      getTransformedRectCoverage,
-      classifyFillRect,
-      classifyFillPath,
-      isVolatileSource,
-      makeWeakRef,
-      snapshotStyleProps
-    };
-
-    function patchContextPrototype(proto) {
-      if (!proto) return null;
-      if (patchedPrototypes.has(proto)) {
-        const existing = patchedPrototypes.get(proto);
-        existing.setRuntime(runtime);
-        return existing;
-      }
-
-      let rt = runtime;
-
-      const origFillDesc = Object.getOwnPropertyDescriptor(proto, 'fillStyle');
-      const origStrokeDesc = Object.getOwnPropertyDescriptor(proto, 'strokeStyle');
-      const fallbackNativeFill = new WeakMap();
-      const fallbackNativeStroke = new WeakMap();
-
-      const origGetFill = origFillDesc && origFillDesc.get
-        ? origFillDesc.get
-        : function () { return fallbackNativeFill.has(this) ? fallbackNativeFill.get(this) : '#000000'; };
-      const origSetFill = origFillDesc && origFillDesc.set
-        ? origFillDesc.set
-        : function (v) { fallbackNativeFill.set(this, v); };
-
-      const origGetStroke = origStrokeDesc && origStrokeDesc.get
-        ? origStrokeDesc.get
-        : function () { return fallbackNativeStroke.has(this) ? fallbackNativeStroke.get(this) : '#000000'; };
-      const origSetStroke = origStrokeDesc && origStrokeDesc.set
-        ? origStrokeDesc.set
-        : function (v) { fallbackNativeStroke.set(this, v); };
-
-      function getState(ctx) {
-        let s = rt.contextStates.get(ctx);
-        if (!s) {
-          let initialFill = '#000000';
-          let initialStroke = '#000000';
-          try { initialFill = origGetFill.call(ctx) || '#000000'; } catch (_) { /* ignore */ }
-          try { initialStroke = origGetStroke.call(ctx) || '#000000'; } catch (_) { /* ignore */ }
-          s = {
-            fillStyle: initialFill,
-            strokeStyle: initialStroke,
-            stack: [],
-            pathBox: null,
-            curX: 0,
-            curY: 0,
-            subpathStartX: 0,
-            subpathStartY: 0
-          };
-          rt.contextStates.set(ctx, s);
-        }
-        return s;
-      }
-
-      Object.defineProperty(proto, 'fillStyle', {
-        configurable: true,
-        enumerable: true,
-        get: function () {
-          return getState(this).fillStyle;
-        },
-        set: function (val) {
-          if (rt.bypassingContexts.has(this)) {
-            origSetFill.call(this, val);
-            return;
-          }
-          const state = getState(this);
-          let prevNative;
-          try { prevNative = origGetFill.call(this); } catch (_) { /* ignore */ }
-          origSetFill.call(this, val);
-          let nextNative;
-          try { nextNative = origGetFill.call(this); } catch (_) { /* ignore */ }
-          if (typeof val === 'string') {
-            if (
-              nextNative !== prevNative ||
-              rt.colorEngine.parseColor(val) !== null ||
-              val.trim().toLowerCase() === String(nextNative).toLowerCase()
-            ) {
-              state.fillStyle = val;
-            }
-          } else if (val && typeof val === 'object') {
-            state.fillStyle = val;
-          }
-        }
-      });
-
-      Object.defineProperty(proto, 'strokeStyle', {
-        configurable: true,
-        enumerable: true,
-        get: function () {
-          return getState(this).strokeStyle;
-        },
-        set: function (val) {
-          if (rt.bypassingContexts.has(this)) {
-            origSetStroke.call(this, val);
-            return;
-          }
-          const state = getState(this);
-          let prevNative;
-          try { prevNative = origGetStroke.call(this); } catch (_) { /* ignore */ }
-          origSetStroke.call(this, val);
-          let nextNative;
-          try { nextNative = origGetStroke.call(this); } catch (_) { /* ignore */ }
-          if (typeof val === 'string') {
-            if (
-              nextNative !== prevNative ||
-              rt.colorEngine.parseColor(val) !== null ||
-              val.trim().toLowerCase() === String(nextNative).toLowerCase()
-            ) {
-              state.strokeStyle = val;
-            }
-          } else if (val && typeof val === 'object') {
-            state.strokeStyle = val;
-          }
-        }
-      });
-
-      const orig = {};
-      const methodsToCapture = [
-        'save', 'restore', 'scale', 'rotate', 'translate', 'transform', 'setTransform', 'resetTransform',
-        'setLineDash', 'beginPath', 'closePath', 'moveTo', 'lineTo', 'rect', 'roundRect', 'arc', 'arcTo',
-        'ellipse', 'bezierCurveTo', 'quadraticCurveTo', 'clip', 'clearRect', 'fillRect', 'strokeRect',
-        'fillText', 'strokeText', 'fill', 'stroke', 'drawImage', 'putImageData'
-      ];
-      for (const name of methodsToCapture) {
-        if (typeof proto[name] === 'function') {
-          orig[name] = proto[name];
-        }
-      }
-
-      function withTransformedStyle(ctx, isStroke, rawStyle, role, drawCall) {
-        const shouldTransform =
-          rt.isDarkActive() &&
-          typeof rawStyle === 'string' &&
-          rt.isKixCanvas(ctx.canvas);
-
-        if (!shouldTransform) {
-          return drawCall();
-        }
-
-        const transformed = rt.colorEngine.transformColor(rawStyle, role, rt.getPreset());
-        if (transformed === rawStyle) {
-          return drawCall();
-        }
-
-        const origSet = isStroke ? origSetStroke : origSetFill;
-        rt.bypassingContexts.add(ctx);
-        try {
-          origSet.call(ctx, transformed);
-        } finally {
-          rt.bypassingContexts.delete(ctx);
-        }
-
-        try {
-          return drawCall();
-        } finally {
-          rt.bypassingContexts.add(ctx);
-          try {
-            origSet.call(ctx, rawStyle);
-          } finally {
-            rt.bypassingContexts.delete(ctx);
-          }
-        }
-      }
-
-      function wrapSimpleMethod(name) {
-        if (!orig[name]) return;
-        const fn = orig[name];
-        proto[name] = function () {
-          const args = Array.prototype.slice.call(arguments);
-          rt.recordOp(this, { type: 'call', name, args });
-          return fn.apply(this, args);
-        };
-      }
-
-      if (orig.save) {
-        proto.save = function () {
-          const state = getState(this);
-          state.stack.push({ fillStyle: state.fillStyle, strokeStyle: state.strokeStyle });
-          rt.recordOp(this, { type: 'call', name: 'save', args: [] });
-          return orig.save.call(this);
-        };
-      }
-
-      if (orig.restore) {
-        proto.restore = function () {
-          const state = getState(this);
-          if (state.stack.length > 0) {
-            const saved = state.stack.pop();
-            state.fillStyle = saved.fillStyle;
-            state.strokeStyle = saved.strokeStyle;
-          }
-          rt.recordOp(this, { type: 'call', name: 'restore', args: [] });
-          return orig.restore.call(this);
-        };
-      }
-
-      wrapSimpleMethod('scale');
-      wrapSimpleMethod('rotate');
-      wrapSimpleMethod('translate');
-      wrapSimpleMethod('transform');
-      wrapSimpleMethod('setTransform');
-      wrapSimpleMethod('resetTransform');
-      if (orig.setLineDash) {
-        proto.setLineDash = function (segments) {
-          const copy = Array.isArray(segments) ? segments.slice() : segments;
-          rt.recordOp(this, { type: 'call', name: 'setLineDash', args: [copy] });
-          return orig.setLineDash.call(this, segments);
-        };
-      }
-
-      if (orig.beginPath) {
-        proto.beginPath = function () {
-          const state = getState(this);
-          state.pathBox = null;
-          state.curX = 0;
-          state.curY = 0;
-          state.subpathStartX = 0;
-          state.subpathStartY = 0;
-          rt.recordOp(this, { type: 'call', name: 'beginPath', args: [] });
-          return orig.beginPath.call(this);
-        };
-      }
-
-      if (orig.closePath) {
-        proto.closePath = function () {
-          const state = getState(this);
-          state.curX = state.subpathStartX;
-          state.curY = state.subpathStartY;
-          rt.recordOp(this, { type: 'call', name: 'closePath', args: [] });
-          return orig.closePath.call(this);
-        };
-      }
-
-      if (orig.moveTo) {
-        proto.moveTo = function (x, y) {
-          const state = getState(this);
-          expandBox(state, x, y);
-          state.curX = x;
-          state.curY = y;
-          state.subpathStartX = x;
-          state.subpathStartY = y;
-          rt.recordOp(this, { type: 'call', name: 'moveTo', args: [x, y] });
-          return orig.moveTo.call(this, x, y);
-        };
-      }
-
-      if (orig.lineTo) {
-        proto.lineTo = function (x, y) {
-          const state = getState(this);
-          expandBox(state, x, y);
-          state.curX = x;
-          state.curY = y;
-          rt.recordOp(this, { type: 'call', name: 'lineTo', args: [x, y] });
-          return orig.lineTo.call(this, x, y);
-        };
-      }
-
-      if (orig.rect) {
-        proto.rect = function (x, y, w, h) {
-          const state = getState(this);
-          expandBox(state, x, y);
-          expandBox(state, x + w, y + h);
-          rt.recordOp(this, { type: 'call', name: 'rect', args: [x, y, w, h] });
-          return orig.rect.call(this, x, y, w, h);
-        };
-      }
-
-      if (orig.roundRect) {
-        proto.roundRect = function (x, y, w, h) {
-          const state = getState(this);
-          expandBox(state, x, y);
-          expandBox(state, x + w, y + h);
-          const args = Array.prototype.slice.call(arguments);
-          rt.recordOp(this, { type: 'call', name: 'roundRect', args });
-          return orig.roundRect.apply(this, args);
-        };
-      }
-
-      if (orig.arc) {
-        proto.arc = function (x, y, r) {
-          const state = getState(this);
-          const absR = Math.abs(r);
-          expandBox(state, x - absR, y - absR);
-          expandBox(state, x + absR, y + absR);
-          const args = Array.prototype.slice.call(arguments);
-          rt.recordOp(this, { type: 'call', name: 'arc', args });
-          return orig.arc.apply(this, args);
-        };
-      }
-
-      if (orig.arcTo) {
-        proto.arcTo = function (x1, y1, x2, y2, r) {
-          const state = getState(this);
-          expandBox(state, x1, y1);
-          expandBox(state, x2, y2);
-          state.curX = x2;
-          state.curY = y2;
-          rt.recordOp(this, { type: 'call', name: 'arcTo', args: [x1, y1, x2, y2, r] });
-          return orig.arcTo.call(this, x1, y1, x2, y2, r);
-        };
-      }
-
-      if (orig.ellipse) {
-        proto.ellipse = function (x, y, rx, ry) {
-          const state = getState(this);
-          const maxR = Math.max(Math.abs(rx), Math.abs(ry));
-          expandBox(state, x - maxR, y - maxR);
-          expandBox(state, x + maxR, y + maxR);
-          const args = Array.prototype.slice.call(arguments);
-          rt.recordOp(this, { type: 'call', name: 'ellipse', args });
-          return orig.ellipse.apply(this, args);
-        };
-      }
-
-      if (orig.bezierCurveTo) {
-        proto.bezierCurveTo = function (cp1x, cp1y, cp2x, cp2y, x, y) {
-          const state = getState(this);
-          expandBox(state, cp1x, cp1y);
-          expandBox(state, cp2x, cp2y);
-          expandBox(state, x, y);
-          state.curX = x;
-          state.curY = y;
-          rt.recordOp(this, { type: 'call', name: 'bezierCurveTo', args: [cp1x, cp1y, cp2x, cp2y, x, y] });
-          return orig.bezierCurveTo.call(this, cp1x, cp1y, cp2x, cp2y, x, y);
-        };
-      }
-
-      if (orig.quadraticCurveTo) {
-        proto.quadraticCurveTo = function (cpx, cpy, x, y) {
-          const state = getState(this);
-          expandBox(state, cpx, cpy);
-          expandBox(state, x, y);
-          state.curX = x;
-          state.curY = y;
-          rt.recordOp(this, { type: 'call', name: 'quadraticCurveTo', args: [cpx, cpy, x, y] });
-          return orig.quadraticCurveTo.call(this, cpx, cpy, x, y);
-        };
-      }
-
-      if (orig.clip) {
-        proto.clip = function () {
-          const args = Array.prototype.slice.call(arguments);
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            const safeArgs = args.map((a) => (a && typeof a === 'object' ? rt.makeWeakRef(a) : a));
-            rt.recordOp(this, { type: 'clip', args: safeArgs, hasRef: args.some((a) => a && typeof a === 'object') });
-          }
-          return orig.clip.apply(this, args);
-        };
-      }
-
-      if (orig.clearRect) {
-        proto.clearRect = function (x, y, w, h) {
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            const cov = rt.getTransformedRectCoverage(this, this.canvas, x, y, w, h);
-            if (cov >= 0.8) {
-              rt.clearTileLog(this.canvas);
-            }
-            rt.recordOp(this, { type: 'call', name: 'clearRect', args: [x, y, w, h] });
-          }
-          return orig.clearRect.call(this, x, y, w, h);
-        };
-      }
-
-      if (orig.fillRect) {
-        proto.fillRect = function (x, y, w, h) {
-          const state = getState(this);
-          const rawStyle = state.fillStyle;
-          let role = rt.classifyFillRect(this, x, y, w, h, rawStyle);
-          const isKix = rt.isKixCanvas(this.canvas);
-          let cov = null;
-
-          if (role === 'surface' && typeof rawStyle === 'string') {
-            const parsed = rt.colorEngine.parseColor(rawStyle);
-            const alpha = typeof this.globalAlpha === 'number' ? this.globalAlpha : 1;
-            const effectiveAlpha = parsed ? parsed.a * alpha : 1;
-            if (effectiveAlpha > 0.05 && effectiveAlpha <= 0.72) {
-              cov = rt.getTransformedRectCoverage(this, this.canvas, x, y, w, h);
-              if (cov < 0.8) {
-                role = 'overlay';
-              }
-            }
-          }
-
-          if (!rt.isReplaying() && isKix) {
-            if (rt.isOpaqueFill(this, rawStyle)) {
-              if (cov === null) {
-                cov = rt.getTransformedRectCoverage(this, this.canvas, x, y, w, h);
-              }
-              if (cov >= 0.98) {
-                rt.clearTileLog(this.canvas);
-              }
-            }
-            rt.recordOp(this, {
-              type: 'draw',
-              name: 'fillRect',
-              isStroke: false,
-              role,
-              rawStyle: typeof rawStyle === 'string' ? rawStyle : rt.makeWeakRef(rawStyle),
-              isStyleRef: typeof rawStyle !== 'string',
-              snap: rt.snapshotStyleProps(this),
-              args: [x, y, w, h]
-            });
-          }
-          return withTransformedStyle(this, false, rawStyle, role, () =>
-            orig.fillRect.call(this, x, y, w, h)
-          );
-        };
-      }
-
-      if (orig.strokeRect) {
-        proto.strokeRect = function (x, y, w, h) {
-          const state = getState(this);
-          const rawStyle = state.strokeStyle;
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            rt.recordOp(this, {
-              type: 'draw',
-              name: 'strokeRect',
-              isStroke: true,
-              role: 'stroke',
-              rawStyle: typeof rawStyle === 'string' ? rawStyle : rt.makeWeakRef(rawStyle),
-              isStyleRef: typeof rawStyle !== 'string',
-              snap: rt.snapshotStyleProps(this),
-              args: [x, y, w, h]
-            });
-          }
-          return withTransformedStyle(this, true, rawStyle, 'stroke', () =>
-            orig.strokeRect.call(this, x, y, w, h)
-          );
-        };
-      }
-
-      if (orig.fillText) {
-        proto.fillText = function () {
-          const state = getState(this);
-          const rawStyle = state.fillStyle;
-          const args = Array.prototype.slice.call(arguments);
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            rt.recordOp(this, {
-              type: 'draw',
-              name: 'fillText',
-              isStroke: false,
-              role: 'text',
-              rawStyle: typeof rawStyle === 'string' ? rawStyle : rt.makeWeakRef(rawStyle),
-              isStyleRef: typeof rawStyle !== 'string',
-              snap: rt.snapshotStyleProps(this),
-              args
-            });
-          }
-          return withTransformedStyle(this, false, rawStyle, 'text', () =>
-            orig.fillText.apply(this, args)
-          );
-        };
-      }
-
-      if (orig.strokeText) {
-        proto.strokeText = function () {
-          const state = getState(this);
-          const rawStyle = state.strokeStyle;
-          const args = Array.prototype.slice.call(arguments);
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            rt.recordOp(this, {
-              type: 'draw',
-              name: 'strokeText',
-              isStroke: true,
-              role: 'stroke',
-              rawStyle: typeof rawStyle === 'string' ? rawStyle : rt.makeWeakRef(rawStyle),
-              isStyleRef: typeof rawStyle !== 'string',
-              snap: rt.snapshotStyleProps(this),
-              args
-            });
-          }
-          return withTransformedStyle(this, true, rawStyle, 'stroke', () =>
-            orig.strokeText.apply(this, args)
-          );
-        };
-      }
-
-      if (orig.fill) {
-        proto.fill = function () {
-          const state = getState(this);
-          const rawStyle = state.fillStyle;
-          const args = Array.prototype.slice.call(arguments);
-          const pathArg = args.length > 0 && args[0] && typeof args[0] === 'object' ? args[0] : null;
-          const role = rt.classifyFillPath(this, state, rawStyle, pathArg);
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            const safeArgs = args.map((a) => (a && typeof a === 'object' ? rt.makeWeakRef(a) : a));
-            rt.recordOp(this, {
-              type: 'draw',
-              name: 'fill',
-              isStroke: false,
-              role,
-              rawStyle: typeof rawStyle === 'string' ? rawStyle : rt.makeWeakRef(rawStyle),
-              isStyleRef: typeof rawStyle !== 'string',
-              snap: rt.snapshotStyleProps(this),
-              hasArgRef: args.some((a) => a && typeof a === 'object'),
-              args: safeArgs
-            });
-          }
-          return withTransformedStyle(this, false, rawStyle, role, () =>
-            orig.fill.apply(this, args)
-          );
-        };
-      }
-
-      if (orig.stroke) {
-        proto.stroke = function () {
-          const state = getState(this);
-          const rawStyle = state.strokeStyle;
-          const args = Array.prototype.slice.call(arguments);
-          let role = 'stroke';
-          if (typeof rawStyle === 'string') {
-            const { cssSx, cssSy } = rt.getCssScale(this);
-            const lw = typeof this.lineWidth === 'number' ? this.lineWidth : 1;
-            if (lw * Math.max(cssSx, cssSy) >= 8) {
-              const parsed = rt.colorEngine.parseColor(rawStyle);
-              if (parsed && rt.colorEngine.relativeLuminance(parsed) > 0.45) {
-                role = 'surface';
-              }
-            }
-          }
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            const safeArgs = args.map((a) => (a && typeof a === 'object' ? rt.makeWeakRef(a) : a));
-            rt.recordOp(this, {
-              type: 'draw',
-              name: 'stroke',
-              isStroke: true,
-              role,
-              rawStyle: typeof rawStyle === 'string' ? rawStyle : rt.makeWeakRef(rawStyle),
-              isStyleRef: typeof rawStyle !== 'string',
-              snap: rt.snapshotStyleProps(this),
-              hasArgRef: args.some((a) => a && typeof a === 'object'),
-              args: safeArgs
-            });
-          }
-          return withTransformedStyle(this, true, rawStyle, role, () =>
-            orig.stroke.apply(this, args)
-          );
-        };
-      }
-
-      if (orig.drawImage) {
-        proto.drawImage = function (source) {
-          const args = Array.prototype.slice.call(arguments);
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            const tile = rt.getOrCreateTileLog(this.canvas);
-            if (rt.isVolatileSource(source)) {
-              tile.hasVolatileSource = true;
-            }
-            const rest = args.slice(1);
-            rt.recordOp(this, {
-              type: 'drawImage',
-              sourceRef: rt.makeWeakRef(source),
-              snap: rt.snapshotStyleProps(this),
-              rest
-            });
-          }
-          return orig.drawImage.apply(this, args);
-        };
-      }
-
-      if (orig.putImageData) {
-        proto.putImageData = function () {
-          if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
-            const tile = rt.getOrCreateTileLog(this.canvas);
-            tile.hasVolatileSource = true;
-          }
-          return orig.putImageData.apply(this, arguments);
-        };
-      }
-
-      const hookRecord = {
-        orig,
-        origSetFill,
-        origSetStroke,
-        getState,
-        setRuntime: (nextRt) => { rt = nextRt; }
-      };
-      patchedPrototypes.set(proto, hookRecord);
-      return hookRecord;
-    }
-
-    function patchHTMLCanvasSizing(canvasProto) {
-      if (!canvasProto) return;
-      if (patchedCanvasPrototypes.has(canvasProto)) {
-        patchedCanvasPrototypes.get(canvasProto).setClearFn(clearTileLog);
-        return;
-      }
-
-      let clearFn = clearTileLog;
-      patchedCanvasPrototypes.set(canvasProto, {
-        setClearFn: (fn) => { clearFn = fn; }
-      });
-
-      for (const prop of ['width', 'height']) {
-        const desc = Object.getOwnPropertyDescriptor(canvasProto, prop);
-        if (desc && typeof desc.set === 'function') {
-          const origSet = desc.set;
-          const origGet = desc.get;
-          Object.defineProperty(canvasProto, prop, {
-            configurable: true,
-            enumerable: desc.enumerable,
-            get: origGet,
-            set: function (val) {
-              clearFn(this);
-              return origSet.call(this, val);
-            }
-          });
-        }
-      }
-    }
-
-    function patchPath2DPrototype(pathProto) {
-      if (!pathProto || patchedPath2DPrototypes.has(pathProto)) return;
-      patchedPath2DPrototypes.add(pathProto);
-
-      const pathBoxStates = new WeakMap();
-      function updatePathBox(p, fn) {
-        let s = pathBoxStates.get(p);
-        if (!s) {
-          s = { pathBox: null };
-          pathBoxStates.set(p, s);
-        }
-        fn(s);
-        if (s.pathBox) {
-          path2DBoxes.set(p, s.pathBox);
-        }
-      }
-
-      const specs = {
-        moveTo: (s, a) => expandBox(s, a[0], a[1]),
-        lineTo: (s, a) => expandBox(s, a[0], a[1]),
-        rect: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[0] + a[2], a[1] + a[3]); },
-        roundRect: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[0] + a[2], a[1] + a[3]); },
-        arc: (s, a) => { const r = Math.abs(a[2]); expandBox(s, a[0] - r, a[1] - r); expandBox(s, a[0] + r, a[1] + r); },
-        arcTo: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[2], a[3]); },
-        ellipse: (s, a) => { const r = Math.max(Math.abs(a[2]), Math.abs(a[3])); expandBox(s, a[0] - r, a[1] - r); expandBox(s, a[0] + r, a[1] + r); },
-        bezierCurveTo: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[2], a[3]); expandBox(s, a[4], a[5]); },
-        quadraticCurveTo: (s, a) => { expandBox(s, a[0], a[1]); expandBox(s, a[2], a[3]); }
-      };
-
-      for (const name of Object.keys(specs)) {
-        if (typeof pathProto[name] === 'function') {
-          const origFn = pathProto[name];
-          const updater = specs[name];
-          pathProto[name] = function () {
-            const args = arguments;
-            updatePathBox(this, (s) => updater(s, args));
-            return origFn.apply(this, args);
-          };
-        }
-      }
-    }
-
-    if (CanvasCtx2D) {
-      patchContextPrototype(CanvasCtx2D.prototype);
-    }
-    if (OffscreenCtx2D) {
-      patchContextPrototype(OffscreenCtx2D.prototype);
-    }
-    if (HTMLCanvasCtor) {
-      patchHTMLCanvasSizing(HTMLCanvasCtor.prototype);
-    }
-    if (Path2DCtor) {
-      patchPath2DPrototype(Path2DCtor.prototype);
-    }
-
-    const shadowRoots = new Set();
-    const trackedShadowRoots = new WeakSet();
-    const adoptedShadowRoots = new WeakSet();
-    let sharedShadowSheet = null;
-    let shadowSheetText = '';
-
-    if (CSSStyleSheetCtor) {
-      try {
-        sharedShadowSheet = new CSSStyleSheetCtor();
-      } catch (_) {
-        sharedShadowSheet = null;
-      }
-    }
-
-    function buildShadowCss(presetName) {
-      const presets = colorEngine.PRESETS || {};
-      const p = presets[presetName] || presets.charcoal;
-      if (!p) return '';
-      return [
-        ':host {',
-        '  color-scheme: dark;',
-        '  --gm3-sys-color-surface: ' + p.workspace + ';',
-        '  --gm3-sys-color-surface-container: ' + p.elevated + ';',
-        '  --gm3-sys-color-surface-container-low: ' + p.workspace + ';',
-        '  --gm3-sys-color-surface-container-high: ' + p.popup + ';',
-        '  --gm3-sys-color-surface-container-highest: ' + p.hover + ';',
-        '  --gm3-sys-color-on-surface: ' + p.primaryText + ';',
-        '  --gm3-sys-color-on-surface-variant: ' + p.secondaryText + ';',
-        '  --gm3-sys-color-outline: ' + p.border + ';',
-        '  --gm3-sys-color-outline-variant: ' + p.border + ';',
-        '  --gm3-sys-color-primary: ' + p.accent + ';',
-        '  --gm3-sys-color-on-primary: #0d1b2a;',
-        '  --gm3-sys-color-secondary-container: #283b56;',
-        '  --gm3-sys-color-on-secondary-container: #c2e7ff;',
-        '  --md-sys-color-surface: ' + p.workspace + ';',
-        '  --md-sys-color-on-surface: ' + p.primaryText + ';',
-        '  --md-sys-color-on-surface-variant: ' + p.secondaryText + ';',
-        '  --md-sys-color-secondary-container: #283b56;',
-        '  --md-sys-color-on-secondary-container: #c2e7ff;',
-        '  background-color: ' + p.workspace + ';',
-        '  color: ' + p.primaryText + ';',
-        '}',
-        ':host > div:not([aria-selected="true"]):not(.selected):not(.active):not(.tab-pill), :host > section, .tabs-root, [class*="root"]:not([aria-selected="true"]):not(.selected):not(.active), [class*="panel"]:not([aria-selected="true"]):not(.selected):not(.active), .header, .tabs-header, .tab-list, .navigation-tabs, .document-tabs, [role="tablist"], [role="tree"], header, nav, .container, .surface, .wrapper {',
-        '  background-color: ' + p.workspace + ' !important;',
-        '  color: ' + p.primaryText + ' !important;',
-        '  border-color: ' + p.border + ' !important;',
-        '}',
-        'button, [role="tab"], [role="button"], [role="treeitem"], .tab-item, .tab-pill {',
-        '  background-color: transparent;',
-        '  color: ' + p.primaryText + ' !important;',
-        '}',
-        'button:hover, [role="tab"]:hover, [role="button"]:hover, [role="treeitem"]:hover, .tab-item:hover, .tab-pill:hover {',
-        '  background-color: ' + p.hover + ' !important;',
-        '}',
-        ':host > [aria-selected="true"], :host > .selected, :host > .active, [aria-selected="true"], [aria-current="true"], .selected, .active, [data-active="true"], .tab-item.selected, .tab-pill.active {',
-        '  background-color: #283b56 !important;',
-        '  color: #c2e7ff !important;',
-        '}',
-        '[aria-selected="true"] .tab-label, [aria-selected="true"] span, [aria-current="true"] span, .selected span, .active span {',
-        '  color: #c2e7ff !important;',
-        '}',
-        'button svg, [role="button"] svg, [role="tab"] svg, .tab-icon svg, .icon svg {',
-        '  color: ' + p.primaryText + ';',
-        '  fill: currentColor;',
-        '}',
-        '.docs-icon-img, img.icon {',
-        '  filter: invert(0.88) hue-rotate(180deg) brightness(1.05);',
-        '}',
-        '.hint, .empty-state, .outline-hint, .subtitle, .secondary, p, [class*="hint"], [class*="empty"] {',
-        '  color: ' + p.secondaryText + ' !important;',
-        '}'
-      ].join('\n');
-    }
-
-    function pruneShadowRoots() {
-      for (const ref of shadowRoots) {
-        const sr = ref.deref();
-        if (!sr || !sr.host) {
-          shadowRoots.delete(ref);
-        }
-      }
-      while (shadowRoots.size > MAX_SHADOW_ROOTS) {
-        const oldest = shadowRoots.values().next().value;
-        shadowRoots.delete(oldest);
-      }
-    }
-
-    function isTargetShadowHost(host) {
-      if (!host) return false;
-      try {
-        if (typeof host.closest === 'function' && host.closest(SHADOW_HOST_SELECTOR)) {
-          return true;
-        }
-        const body = doc && doc.body;
-        if (
-          !host.isConnected &&
-          body &&
-          body.classList &&
-          typeof body.classList.contains === 'function' &&
-          (body.classList.contains('docs-gm') || body.classList.contains('docs-material'))
-        ) {
-          return true;
-        }
-      } catch (_) {
-        return false;
-      }
-      return false;
-    }
-
-    function adoptSheetOnShadowRoot(sr) {
-      if (!sr) return;
-      if (!trackedShadowRoots.has(sr)) {
-        trackedShadowRoots.add(sr);
-        shadowRoots.add(makeWeakRef(sr));
-        if (shadowRoots.size > MAX_SHADOW_ROOTS) {
-          pruneShadowRoots();
-        }
-      }
-      if (!sharedShadowSheet || adoptedShadowRoots.has(sr)) return;
-      try {
-        const sheets = sr.adoptedStyleSheets;
-        if (sheets && typeof sheets.length === 'number') {
-          adoptedShadowRoots.add(sr);
-          sr.adoptedStyleSheets = Array.prototype.slice.call(sheets).concat(sharedShadowSheet);
-        }
-      } catch (_) {
-        // ignore
-      }
-    }
-
-    function scanExistingShadowRoots() {
-      if (!doc || typeof doc.querySelectorAll !== 'function') return;
-      try {
-        const containers = doc.querySelectorAll('.navigation-widget, .left-sidebar-container');
-        for (let i = 0; i < containers.length; i++) {
-          const container = containers[i];
-          if (container && container.shadowRoot) {
-            adoptSheetOnShadowRoot(container.shadowRoot);
-          }
-          if (container && typeof container.querySelectorAll === 'function') {
-            const descendants = container.querySelectorAll('*');
-            for (let j = 0; j < descendants.length; j++) {
-              if (descendants[j] && descendants[j].shadowRoot) {
-                adoptSheetOnShadowRoot(descendants[j].shadowRoot);
-              }
-            }
-          }
-        }
-      } catch (_) {
-        // ignore
-      }
-    }
-
-    function updateShadowStyles() {
-      const nextText = isDarkActive() ? buildShadowCss(currentPreset) : '';
-      if (nextText !== shadowSheetText) {
-        shadowSheetText = nextText;
-        if (sharedShadowSheet && typeof sharedShadowSheet.replaceSync === 'function') {
-          try {
-            sharedShadowSheet.replaceSync(nextText);
-          } catch (_) {
-            // ignore
-          }
-        }
-      }
-    }
-
-    function patchAttachShadow(elemProto) {
-      if (!elemProto || typeof elemProto.attachShadow !== 'function') return;
-      const handler = (host, sr) => {
-        if (sr && isTargetShadowHost(host)) {
-          adoptSheetOnShadowRoot(sr);
-        }
-      };
-      if (patchedElementPrototypes.has(elemProto)) {
-        patchedElementPrototypes.get(elemProto).setHandler(handler);
-        return;
-      }
-      let currentHandler = handler;
-      patchedElementPrototypes.set(elemProto, {
-        setHandler: (fn) => {
-          currentHandler = fn;
-        }
-      });
-      const origAttachShadow = elemProto.attachShadow;
-      elemProto.attachShadow = function () {
-        const sr = origAttachShadow.apply(this, arguments);
-        try {
-          currentHandler(this, sr);
-        } catch (_) {
-          // ignore
-        }
-        return sr;
-      };
-    }
-
-    if (ElementCtor) {
-      patchAttachShadow(ElementCtor.prototype);
-    }
-
-    function isDetachedPermittedTile(canvas, tile) {
-      if (canvas.isConnected) return true;
-      if (tile && tile.wasConnected) return false;
-      return Boolean(
-        canvas.classList &&
-          typeof canvas.classList.contains === 'function' &&
-          canvas.classList.contains('kix-canvas-tile-content')
-      );
-    }
-
-    function replayTile(canvas) {
-      const tile = tileLogs.get(canvas);
-      if (!tile || tile.overflow || tile.hasVolatileSource || !isDetachedPermittedTile(canvas, tile)) {
-        return false;
-      }
-      if (!canvas.width || !canvas.height || tile.ops.length === 0) {
+      if (canvas.classList && typeof canvas.classList.contains === 'function' && canvas.classList.contains('kix-canvas-tile-content')) {
+        kixCache.set(canvas, true);
         return true;
       }
+      const conn = Boolean(canvas.isConnected);
+      const res = conn && typeof canvas.closest === 'function' && Boolean(canvas.closest(KIX_SEL));
+      if (conn) kixCache.set(canvas, res);
+      return res;
+    } catch (_) { return false; }
+  }
 
-      let ctx = null;
-      try {
-        ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null;
-      } catch (_) {
-        return false;
+  const isVolatileSource = (s) => Boolean(s && ((HTMLCanvasCtor && s instanceof HTMLCanvasCtor) || (OffscreenCanvasCtor && s instanceof OffscreenCanvasCtor) || (typeof s.tagName === 'string' && s.tagName.toUpperCase() === 'CANVAS')));
+
+  function pruneActiveTiles() {
+    for (const ref of activeTiles) {
+      const c = ref.deref();
+      if (!c) { activeTiles.delete(ref); continue; }
+      const t = tileLogs.get(c);
+      if (t && c.isConnected) t.wasConnected = true;
+      if (t && t.wasConnected && !c.isConnected) activeTiles.delete(ref);
+    }
+    while (activeTiles.size > MAX_ACTIVE_TILES) activeTiles.delete(activeTiles.values().next().value);
+  }
+
+  function getOrCreateTileLog(canvas) {
+    let tile = tileLogs.get(canvas);
+    if (!tile) {
+      tile = { ops: [], overflow: false, hasVolatileSource: false, wasConnected: Boolean(canvas.isConnected), initialMatrix: null, ref: makeWeakRef(canvas) };
+      tileLogs.set(canvas, tile);
+    } else if (canvas.isConnected) tile.wasConnected = true;
+    if (!activeTiles.has(tile.ref)) {
+      activeTiles.add(tile.ref);
+      if (activeTiles.size > MAX_ACTIVE_TILES) pruneActiveTiles();
+    }
+    return tile;
+  }
+
+  function captureMatrix(ctx, st) {
+    const c = ctx && ctx.canvas, gen = c ? canvasGen.get(c) || 0 : 0;
+    if (st && !st.matrixDirty && st.lastMatrix && st.canvasGen === gen) return st.lastMatrix;
+    if (!ctx || typeof ctx.getTransform !== 'function') return null;
+    try {
+      const m = ctx.getTransform();
+      const arr = m ? [m.a || 0, m.b || 0, m.c || 0, m.d || 0, m.e || 0, m.f || 0] : null;
+      if (st) { st.lastMatrix = arr; st.matrixDirty = false; st.canvasGen = gen; }
+      return arr;
+    } catch (_) { return null; }
+  }
+
+  function clearTileLog(canvas, ctx, st) {
+    const t = tileLogs.get(canvas);
+    if (t) { t.ops.length = 0; t.overflow = false; t.hasVolatileSource = false; t.initialMatrix = ctx ? captureMatrix(ctx, st) : null; }
+  }
+
+  function getCssScale(ctx, st) {
+    const m = captureMatrix(ctx, st), dpr = win && typeof win.devicePixelRatio === 'number' && win.devicePixelRatio > 0 ? win.devicePixelRatio : 1;
+    return m ? { cssSx: (Math.hypot(m[0], m[1]) || 1) / dpr, cssSy: (Math.hypot(m[2], m[3]) || 1) / dpr, m } : { cssSx: 1 / dpr, cssSy: 1 / dpr, m: null };
+  }
+
+  function getTransformedRectCoverage(ctx, st, canvas, x, y, w, h) {
+    if (!canvas || !canvas.width || !canvas.height) return 0;
+    const cw = canvas.width, ch = canvas.height, area = cw * ch;
+    if (area <= 0) return 0;
+    const m = captureMatrix(ctx, st);
+    let minX, minY, maxX, maxY;
+    if (m) {
+      const a = m[0], b = m[1], c = m[2], d = m[3], e = m[4], f = m[5];
+      const x1 = a * x + c * y + e, y1 = b * x + d * y + f, x2 = x1 + a * w, y2 = y1 + b * w, x3 = x1 + c * h, y3 = y1 + d * h, x4 = x2 + c * h, y4 = y2 + d * h;
+      minX = Math.min(x1, x2, x3, x4); maxX = Math.max(x1, x2, x3, x4);
+      minY = Math.min(y1, y2, y3, y4); maxY = Math.max(y1, y2, y3, y4);
+    } else {
+      minX = Math.min(x, x + w); maxX = Math.max(x, x + w);
+      minY = Math.min(y, y + h); maxY = Math.max(y, y + h);
+    }
+    const cx1 = Math.max(0, minX), cy1 = Math.max(0, minY), cx2 = Math.min(cw, maxX), cy2 = Math.min(ch, maxY);
+    return cx2 <= cx1 || cy2 <= cy1 ? 0 : ((cx2 - cx1) * (cy2 - cy1)) / area;
+  }
+
+  function isDarkInkColor(raw) {
+    if (typeof raw !== 'string') return false;
+    const p = ce.parseColor(raw);
+    return Boolean(p && p.a !== 0 && ce.relativeLuminance(p) < 0.22);
+  }
+
+  function classifyDimensions(ctx, st, w, h, raw, maxGlyphPx) {
+    const { cssSx, cssSy } = getCssScale(ctx, st), cssW = Math.abs(w) * cssSx, cssH = Math.abs(h) * cssSy;
+    if (Math.min(cssW, cssH) <= 4.5) return 'thin-rule';
+    return Math.max(cssW, cssH) <= maxGlyphPx && isDarkInkColor(raw) ? 'glyph-shape' : 'surface';
+  }
+
+  function classifyFillPath(ctx, st, raw, pathArg) {
+    let box = null;
+    if (pathArg && typeof pathArg === 'object') {
+      box = path2DBoxes.get(pathArg) || null;
+      if (!box) return isDarkInkColor(raw) ? 'glyph-shape' : 'surface';
+    } else box = st.pathBox;
+    return box ? classifyDimensions(ctx, st, box[2] - box[0], box[3] - box[1], raw, 28) : 'surface';
+  }
+
+  function isOpaqueFill(ctx, raw) {
+    if ((typeof ctx.globalAlpha === 'number' && ctx.globalAlpha < 0.999) || (ctx.globalCompositeOperation && ctx.globalCompositeOperation !== 'source-over') || typeof raw !== 'string') return false;
+    const p = ce.parseColor(raw);
+    return Boolean(p && p.a >= 0.999);
+  }
+
+  function copyProps(ctx, keys, out) {
+    for (let i = 0; i < keys.length; i++) { const k = keys[i], v = ctx[k]; if (v !== undefined) out[k] = v; }
+  }
+
+  function sameSnap(a, b) {
+    if (!a || !b) return false;
+    const ka = Object.keys(a);
+    if (ka.length !== Object.keys(b).length) return false;
+    for (let i = 0; i < ka.length; i++) {
+      const k = ka[i];
+      if (k === 'lineDash') {
+        const da = a.lineDash, db = b.lineDash;
+        if (!db || da.length !== db.length) return false;
+        for (let j = 0; j < da.length; j++) if (da[j] !== db[j]) return false;
+      } else if (a[k] !== b[k]) return false;
+    }
+    return true;
+  }
+
+  // Mode: 0=base, 1=text, 2=stroke, 3=strokeText, 4=image
+  function snapshotStyleProps(ctx, st, mode) {
+    const snap = {};
+    copyProps(ctx, SNAP_BASE, snap);
+    if (snap.shadowBlur) copyProps(ctx, SNAP_SHADOW, snap);
+    if (mode === 1 || mode === 3) copyProps(ctx, SNAP_TEXT, snap);
+    if (mode === 2 || mode === 3) {
+      copyProps(ctx, SNAP_STROKE, snap);
+      if (typeof ctx.getLineDash === 'function') {
+        try { const d = ctx.getLineDash(); if (Array.isArray(d) && d.length > 0) snap.lineDash = d; } catch (_) {}
       }
-      if (!ctx) return false;
+    }
+    if (mode === 4) copyProps(ctx, ['imageSmoothingEnabled'], snap);
+    if (st && sameSnap(snap, st.lastSnap)) return st.lastSnap;
+    if (st) st.lastSnap = snap;
+    return snap;
+  }
 
-      const ctxProto = Object.getPrototypeOf(ctx);
-      const hooks = ctxProto ? patchedPrototypes.get(ctxProto) : null;
-      if (!hooks) return false;
+  function applyStyleProps(ctx, snap, origSetLineDash) {
+    if (!snap) return;
+    for (let i = 0; i < ALL_STYLE_PROPS.length; i++) {
+      const k = ALL_STYLE_PROPS[i];
+      if (snap[k] !== undefined && ctx[k] !== snap[k]) { try { ctx[k] = snap[k]; } catch (_) {} }
+    }
+    if (snap.lineDash && origSetLineDash) { try { origSetLineDash.call(ctx, snap.lineDash); } catch (_) {} }
+  }
 
-      const { orig, origSetFill, origSetStroke, getState } = hooks;
-      const state = getState(ctx);
-      const savedFill = state.fillStyle;
-      const savedStroke = state.strokeStyle;
+  function pushTileOp(tile, ctx, st, op) {
+    if (tile.overflow) return;
+    if (tile.ops.length === 0 && tile.initialMatrix === null) tile.initialMatrix = captureMatrix(ctx, st);
+    if (tile.ops.length >= MAX_OPS_PER_TILE) { tile.overflow = true; tile.ops.length = 0; return; }
+    tile.ops.push(op);
+  }
 
-      isReplaying = true;
-      let extraDepth = 0;
-      let didSave = false;
-      try {
-        if (orig.save) {
-          orig.save.call(ctx);
-          didSave = true;
+  function recordOp(ctx, st, op) {
+    if (!isReplaying && isKixCanvas(ctx.canvas)) pushTileOp(getOrCreateTileLog(ctx.canvas), ctx, st, op);
+  }
+
+  const runtime = { ce, ctxStates, bypassCtx, isDarkActive, getPreset: () => currentPreset, isKixCanvas, recordOp, pushTileOp, clearTileLog, getOrCreateTileLog, isReplaying: () => isReplaying, isOpaqueFill, getCssScale, captureMatrix, getTransformedRectCoverage, classifyDimensions, classifyFillPath, isVolatileSource, makeWeakRef, snapshotStyleProps };
+
+  function patchContextPrototype(proto) {
+    if (!proto) return null;
+    if (patchedProtos.has(proto)) { const ex = patchedProtos.get(proto); ex.setRuntime(runtime); return ex; }
+    let rt = runtime;
+
+    const makeAcc = (prop) => {
+      const d = Object.getOwnPropertyDescriptor(proto, prop), fb = new WeakMap();
+      return { origGet: d && d.get ? d.get : function () { return fb.has(this) ? fb.get(this) : '#000000'; }, origSet: d && d.set ? d.set : function (v) { fb.set(this, v); } };
+    };
+    const fillAcc = makeAcc('fillStyle'), strokeAcc = makeAcc('strokeStyle');
+
+    function getState(ctx) {
+      let s = rt.ctxStates.get(ctx);
+      if (!s) {
+        let f = '#000000', st = '#000000';
+        try { f = fillAcc.origGet.call(ctx) || '#000000'; } catch (_) {}
+        try { st = strokeAcc.origGet.call(ctx) || '#000000'; } catch (_) {}
+        s = { fillStyle: f, strokeStyle: st, stack: [], pathBox: null, curX: 0, curY: 0, subpathStartX: 0, subpathStartY: 0, hasClip: false, matrixDirty: true, lastMatrix: null, canvasGen: -1, lastSnap: null };
+        rt.ctxStates.set(ctx, s);
+      }
+      return s;
+    }
+
+    function wrapStyleProp(prop, acc) {
+      Object.defineProperty(proto, prop, {
+        configurable: true, enumerable: true,
+        get: function () { return getState(this)[prop]; },
+        set: function (val) {
+          if (rt.bypassCtx.has(this)) { acc.origSet.call(this, val); return; }
+          const st = getState(this);
+          if (typeof val === 'string') {
+            acc.origSet.call(this, val);
+            if (val === st[prop] || rt.ce.parseColor(val) !== null) { st[prop] = val; return; }
+            try { if (val.trim().toLowerCase() === String(acc.origGet.call(this)).toLowerCase()) st[prop] = val; } catch (_) {}
+          } else if (val && typeof val === 'object') {
+            acc.origSet.call(this, val);
+            st[prop] = val;
+          }
         }
-        if (orig.resetTransform) {
-          orig.resetTransform.call(ctx);
-        } else if (orig.setTransform) {
-          orig.setTransform.call(ctx, 1, 0, 0, 1, 0, 0);
-        }
-        if (orig.clearRect) {
-          orig.clearRect.call(ctx, 0, 0, canvas.width, canvas.height);
-        }
+      });
+    }
+    wrapStyleProp('fillStyle', fillAcc);
+    wrapStyleProp('strokeStyle', strokeAcc);
 
-        const ops = tile.ops;
-        const dark = isDarkActive();
-        for (let i = 0; i < ops.length; i++) {
-          const op = ops[i];
-          if (op.type === 'call') {
-            const fn = orig[op.name];
-            if (fn) fn.apply(ctx, op.args);
+    const orig = {};
+    const methods = ['save', 'restore', 'reset', 'setLineDash', 'beginPath', 'closePath', 'clip', 'clearRect', 'fillRect', 'strokeRect', 'fillText', 'strokeText', 'fill', 'stroke', 'drawImage', 'putImageData'].concat(SIMPLE_CALLS, Object.keys(PATH_UPDATERS));
+    for (let i = 0; i < methods.length; i++) if (typeof proto[methods[i]] === 'function') orig[methods[i]] = proto[methods[i]];
+
+    function withTransformedStyle(ctx, isKix, isStroke, raw, role, drawCall) {
+      if (!isKix || !rt.isDarkActive() || typeof raw !== 'string') return drawCall();
+      const tr = rt.ce.transformColor(raw, role, rt.getPreset());
+      if (tr === raw) return drawCall();
+      const set = isStroke ? strokeAcc.origSet : fillAcc.origSet;
+      rt.bypassCtx.add(ctx);
+      try { set.call(ctx, tr); } finally { rt.bypassCtx.delete(ctx); }
+      try { return drawCall(); } finally {
+        rt.bypassCtx.add(ctx);
+        try { set.call(ctx, raw); } finally { rt.bypassCtx.delete(ctx); }
+      }
+    }
+
+    function runDrawOp(ctx, st, name, isStroke, mode, role, raw, args) {
+      const isKix = rt.isKixCanvas(ctx.canvas);
+      if (isKix && !rt.isReplaying()) {
+        const tile = rt.getOrCreateTileLog(ctx.canvas);
+        if (!tile.overflow) rt.pushTileOp(tile, ctx, st, { type: 'draw', name, isStroke, role, rawStyle: raw, matrix: rt.captureMatrix(ctx, st), snap: rt.snapshotStyleProps(ctx, st, mode), args });
+      }
+      return withTransformedStyle(ctx, isKix, isStroke, raw, role, () => orig[name].apply(ctx, args));
+    }
+
+    if (orig.save) proto.save = function () {
+      const st = getState(this);
+      st.stack.push({ fillStyle: st.fillStyle, strokeStyle: st.strokeStyle, hasClip: st.hasClip });
+      st.matrixDirty = true;
+      rt.recordOp(this, st, { type: 'call', name: 'save', args: [] });
+      return orig.save.call(this);
+    };
+
+    if (orig.restore) proto.restore = function () {
+      const st = getState(this);
+      if (st.stack.length > 0) { const sv = st.stack.pop(); st.fillStyle = sv.fillStyle; st.strokeStyle = sv.strokeStyle; st.hasClip = sv.hasClip; }
+      const res = orig.restore.call(this);
+      st.matrixDirty = true;
+      rt.recordOp(this, st, { type: 'call', name: 'restore', args: [], afterMatrix: rt.captureMatrix(this, st) });
+      return res;
+    };
+
+    if (orig.reset) proto.reset = function () {
+      const s = getState(this);
+      s.fillStyle = s.strokeStyle = '#000000'; s.stack.length = 0; s.pathBox = null;
+      s.curX = s.curY = s.subpathStartX = s.subpathStartY = 0;
+      s.hasClip = false; s.matrixDirty = true; s.lastSnap = null;
+      if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) rt.clearTileLog(this.canvas, null, s);
+      return orig.reset.call(this);
+    };
+
+    for (const name of SIMPLE_CALLS) {
+      const fn = orig[name];
+      if (fn) proto[name] = function (...args) { const st = getState(this); st.matrixDirty = true; rt.recordOp(this, st, { type: 'call', name, args }); return fn.apply(this, args); };
+    }
+
+    if (orig.setLineDash) proto.setLineDash = function (seg) {
+      rt.recordOp(this, getState(this), { type: 'call', name: 'setLineDash', args: [Array.isArray(seg) ? seg.slice() : seg] });
+      return orig.setLineDash.call(this, seg);
+    };
+
+    if (orig.beginPath) proto.beginPath = function () {
+      const s = getState(this);
+      s.pathBox = null; s.curX = s.curY = s.subpathStartX = s.subpathStartY = 0;
+      rt.recordOp(this, s, { type: 'call', name: 'beginPath', args: [] });
+      return orig.beginPath.call(this);
+    };
+
+    if (orig.closePath) proto.closePath = function () {
+      const s = getState(this);
+      s.curX = s.subpathStartX; s.curY = s.subpathStartY;
+      rt.recordOp(this, s, { type: 'call', name: 'closePath', args: [] });
+      return orig.closePath.call(this);
+    };
+
+    for (const name of Object.keys(PATH_UPDATERS)) {
+      const fn = orig[name], upd = PATH_UPDATERS[name];
+      if (fn) proto[name] = function (...args) { const st = getState(this); upd(st, args); rt.recordOp(this, st, { type: 'call', name, args }); return fn.apply(this, args); };
+    }
+
+    if (orig.clip) proto.clip = function (...args) {
+      const st = getState(this);
+      st.hasClip = true;
+      if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
+        const t = rt.getOrCreateTileLog(this.canvas);
+        if (!t.overflow) rt.pushTileOp(t, this, st, { type: 'clip', args, matrix: rt.captureMatrix(this, st) });
+      }
+      return orig.clip.apply(this, args);
+    };
+
+    if (orig.clearRect) proto.clearRect = function (x, y, w, h) {
+      if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
+        const st = getState(this);
+        if (!st.hasClip && rt.getTransformedRectCoverage(this, st, this.canvas, x, y, w, h) >= 0.8) rt.clearTileLog(this.canvas, this, st);
+        const t = rt.getOrCreateTileLog(this.canvas);
+        if (!t.overflow) rt.pushTileOp(t, this, st, { type: 'call', name: 'clearRect', args: [x, y, w, h], matrix: rt.captureMatrix(this, st) });
+      }
+      return orig.clearRect.call(this, x, y, w, h);
+    };
+
+    if (orig.fillRect) proto.fillRect = function (x, y, w, h) {
+      const st = getState(this), raw = st.fillStyle;
+      let role = rt.classifyDimensions(this, st, w, h, raw, 20), cov = null;
+      if (role === 'surface' && typeof raw === 'string') {
+        const p = rt.ce.parseColor(raw), a = typeof this.globalAlpha === 'number' ? this.globalAlpha : 1;
+        if (p && p.a * a > 0.05 && p.a * a <= 0.72) {
+          cov = rt.getTransformedRectCoverage(this, st, this.canvas, x, y, w, h);
+          if (cov < 0.8) role = 'overlay';
+        }
+      }
+      if (!rt.isReplaying() && !st.hasClip && rt.isKixCanvas(this.canvas) && rt.isOpaqueFill(this, raw)) {
+        if (cov === null) cov = rt.getTransformedRectCoverage(this, st, this.canvas, x, y, w, h);
+        if (cov >= 0.98) rt.clearTileLog(this.canvas, this, st);
+      }
+      return runDrawOp(this, st, 'fillRect', false, 0, role, raw, [x, y, w, h]);
+    };
+
+    if (orig.strokeRect) proto.strokeRect = function (x, y, w, h) { const st = getState(this); return runDrawOp(this, st, 'strokeRect', true, 2, 'stroke', st.strokeStyle, [x, y, w, h]); };
+    if (orig.fillText) proto.fillText = function (...args) { const st = getState(this); return runDrawOp(this, st, 'fillText', false, 1, 'text', st.fillStyle, args); };
+    if (orig.strokeText) proto.strokeText = function (...args) { const st = getState(this); return runDrawOp(this, st, 'strokeText', true, 3, 'stroke', st.strokeStyle, args); };
+
+    if (orig.fill) proto.fill = function (...args) {
+      const st = getState(this), raw = st.fillStyle;
+      const pathArg = args.length > 0 && args[0] && typeof args[0] === 'object' ? args[0] : null;
+      return runDrawOp(this, st, 'fill', false, 0, rt.classifyFillPath(this, st, raw, pathArg), raw, args);
+    };
+
+    if (orig.stroke) proto.stroke = function (...args) {
+      const st = getState(this), raw = st.strokeStyle;
+      let role = 'stroke';
+      if (typeof raw === 'string') {
+        const { cssSx, cssSy } = rt.getCssScale(this, st), lw = typeof this.lineWidth === 'number' ? this.lineWidth : 1;
+        if (lw * Math.max(cssSx, cssSy) >= 8) {
+          const p = rt.ce.parseColor(raw);
+          if (p && rt.ce.relativeLuminance(p) > 0.45) role = 'surface';
+        }
+      }
+      return runDrawOp(this, st, 'stroke', true, 2, role, raw, args);
+    };
+
+    if (orig.drawImage) proto.drawImage = function (...args) {
+      if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
+        const t = rt.getOrCreateTileLog(this.canvas);
+        if (rt.isVolatileSource(args[0])) t.hasVolatileSource = true;
+        if (!t.overflow) {
+          const st = getState(this);
+          rt.pushTileOp(t, this, st, { type: 'drawImage', sourceRef: rt.makeWeakRef(args[0]), matrix: rt.captureMatrix(this, st), snap: rt.snapshotStyleProps(this, st, 4), rest: args.slice(1) });
+        }
+      }
+      return orig.drawImage.apply(this, args);
+    };
+
+    if (orig.putImageData) proto.putImageData = function (...args) {
+      if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) rt.getOrCreateTileLog(this.canvas).hasVolatileSource = true;
+      return orig.putImageData.apply(this, args);
+    };
+
+    const rec = { orig, origSetFill: fillAcc.origSet, origSetStroke: strokeAcc.origSet, getState, setRuntime: (n) => { rt = n; } };
+    patchedProtos.set(proto, rec);
+    return rec;
+  }
+
+  function patchHTMLCanvasSizing(cProto) {
+    if (!cProto) return;
+    if (patchedCanvases.has(cProto)) { patchedCanvases.get(cProto).setHandlers(clearTileLog, canvasGen); return; }
+    let clearFn = clearTileLog, genMap = canvasGen;
+    patchedCanvases.set(cProto, { setHandlers: (fn, gm) => { clearFn = fn; genMap = gm; } });
+    for (const prop of ['width', 'height']) {
+      const d = Object.getOwnPropertyDescriptor(cProto, prop);
+      if (d && typeof d.set === 'function') {
+        const origSet = d.set;
+        Object.defineProperty(cProto, prop, {
+          configurable: true, enumerable: d.enumerable, get: d.get,
+          set: function (val) { genMap.set(this, (genMap.get(this) || 0) + 1); clearFn(this); return origSet.call(this, val); }
+        });
+      }
+    }
+  }
+
+  function patchPath2DPrototype(pProto) {
+    if (!pProto || patchedPath2Ds.has(pProto)) return;
+    patchedPath2Ds.add(pProto);
+    const boxStates = new WeakMap();
+    for (const name of Object.keys(PATH_UPDATERS)) {
+      const origFn = pProto[name], upd = PATH_UPDATERS[name];
+      if (typeof origFn !== 'function') continue;
+      pProto[name] = function (...args) {
+        let s = boxStates.get(this);
+        if (!s) { s = { pathBox: null }; boxStates.set(this, s); }
+        upd(s, args);
+        if (s.pathBox) path2DBoxes.set(this, s.pathBox);
+        return origFn.apply(this, args);
+      };
+    }
+  }
+
+  if (CanvasCtx2D) patchContextPrototype(CanvasCtx2D.prototype);
+  if (OffscreenCtx2D) patchContextPrototype(OffscreenCtx2D.prototype);
+  if (HTMLCanvasCtor) patchHTMLCanvasSizing(HTMLCanvasCtor.prototype);
+  if (Path2DCtor) patchPath2DPrototype(Path2DCtor.prototype);
+
+  const shadowRoots = new Set(), trackedSR = new WeakSet(), adoptedSR = new WeakSet();
+  let sharedSheet = null, shadowText = '';
+  if (CSSStyleSheetCtor) { try { sharedSheet = new CSSStyleSheetCtor(); } catch (_) { sharedSheet = null; } }
+
+  function buildShadowCss(presetName) {
+    const presets = ce.PRESETS || {}, p = presets[presetName] || presets.charcoal;
+    if (!p) return '';
+    return ':host{color-scheme:dark;--gm3-sys-color-surface:' + p.workspace + ';--gm3-sys-color-surface-container:' + p.elevated + ';--gm3-sys-color-surface-container-low:' + p.workspace + ';--gm3-sys-color-surface-container-high:' + p.popup + ';--gm3-sys-color-surface-container-highest:' + p.hover + ';--gm3-sys-color-on-surface:' + p.primaryText + ';--gm3-sys-color-on-surface-variant:' + p.secondaryText + ';--gm3-sys-color-outline:' + p.border + ';--gm3-sys-color-outline-variant:' + p.border + ';--gm3-sys-color-primary:' + p.accent + ';--gm3-sys-color-on-primary:#0d1b2a;--gm3-sys-color-secondary-container:#283b56;--gm3-sys-color-on-secondary-container:#c2e7ff;--md-sys-color-surface:' + p.workspace + ';--md-sys-color-on-surface:' + p.primaryText + ';--md-sys-color-on-surface-variant:' + p.secondaryText + ';--md-sys-color-secondary-container:#283b56;--md-sys-color-on-secondary-container:#c2e7ff;background-color:' + p.workspace + ';color:' + p.primaryText + ';}' +
+      ':host>div:not([aria-selected="true"]):not(.selected):not(.active):not(.tab-pill),:host>section,.tabs-root,[class*="root"]:not([aria-selected="true"]):not(.selected):not(.active),[class*="panel"]:not([aria-selected="true"]):not(.selected):not(.active),.header,.tabs-header,.tab-list,.navigation-tabs,.document-tabs,[role="tablist"],[role="tree"],header,nav,.container,.surface,.wrapper{background-color:' + p.workspace + '!important;color:' + p.primaryText + '!important;border-color:' + p.border + '!important;}' +
+      'button,[role="tab"],[role="button"],[role="treeitem"],.tab-item,.tab-pill{background-color:transparent;color:' + p.primaryText + '!important;}' +
+      'button:hover,[role="tab"]:hover,[role="button"]:hover,[role="treeitem"]:hover,.tab-item:hover,.tab-pill:hover{background-color:' + p.hover + '!important;}' +
+      ':host>[aria-selected="true"],:host>.selected,:host>.active,[aria-selected="true"],[aria-current="true"],.selected,.active,[data-active="true"],.tab-item.selected,.tab-pill.active{background-color:#283b56!important;color:#c2e7ff!important;}' +
+      '[aria-selected="true"] .tab-label,[aria-selected="true"] span,[aria-current="true"] span,.selected span,.active span{color:#c2e7ff!important;}' +
+      'button svg,[role="button"] svg,[role="tab"] svg,.tab-icon svg,.icon svg{color:' + p.primaryText + ';fill:currentColor;}' +
+      '.docs-icon-img,img.icon{filter:invert(0.88) hue-rotate(180deg) brightness(1.05);}' +
+      '.hint,.empty-state,.outline-hint,.subtitle,.secondary,p,[class*="hint"],[class*="empty"]{color:' + p.secondaryText + '!important;}';
+  }
+
+  function isTargetShadowHost(host) {
+    if (!host) return false;
+    try {
+      if (typeof host.closest === 'function' && host.closest(SHADOW_HOST_SEL)) return true;
+      const b = doc && doc.body;
+      return Boolean(!host.isConnected && b && b.classList && typeof b.classList.contains === 'function' && (b.classList.contains('docs-gm') || b.classList.contains('docs-material')));
+    } catch (_) { return false; }
+  }
+
+  function adoptSheet(sr) {
+    if (!sr) return;
+    if (!trackedSR.has(sr)) {
+      trackedSR.add(sr);
+      shadowRoots.add(makeWeakRef(sr));
+      if (shadowRoots.size > MAX_SHADOW_ROOTS) {
+        for (const ref of shadowRoots) { const s = ref.deref(); if (!s || !s.host) shadowRoots.delete(ref); }
+        while (shadowRoots.size > MAX_SHADOW_ROOTS) shadowRoots.delete(shadowRoots.values().next().value);
+      }
+    }
+    if (!sharedSheet || adoptedSR.has(sr)) return;
+    try {
+      const sheets = sr.adoptedStyleSheets;
+      if (sheets && typeof sheets.length === 'number') {
+        adoptedSR.add(sr);
+        sr.adoptedStyleSheets = Array.prototype.slice.call(sheets).concat(sharedSheet);
+      }
+    } catch (_) {}
+  }
+
+  function scanExistingShadowRoots() {
+    if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    try {
+      const cs = doc.querySelectorAll('.navigation-widget,.left-sidebar-container');
+      for (let i = 0; i < cs.length; i++) {
+        const c = cs[i];
+        if (c && c.shadowRoot) adoptSheet(c.shadowRoot);
+        if (c && typeof c.querySelectorAll === 'function') {
+          const kids = c.querySelectorAll('*');
+          for (let j = 0; j < kids.length; j++) if (kids[j] && kids[j].shadowRoot) adoptSheet(kids[j].shadowRoot);
+        }
+      }
+    } catch (_) {}
+  }
+
+  function updateShadowStyles() {
+    const next = isDarkActive() ? buildShadowCss(currentPreset) : '';
+    if (next !== shadowText) {
+      shadowText = next;
+      if (sharedSheet && typeof sharedSheet.replaceSync === 'function') { try { sharedSheet.replaceSync(next); } catch (_) {} }
+    }
+  }
+
+  function patchAttachShadow(eProto) {
+    if (!eProto || typeof eProto.attachShadow !== 'function') return;
+    const h = (host, sr) => { if (sr && isTargetShadowHost(host)) adoptSheet(sr); };
+    if (patchedElems.has(eProto)) { patchedElems.get(eProto).setHandler(h); return; }
+    let cur = h;
+    patchedElems.set(eProto, { setHandler: (fn) => { cur = fn; } });
+    const orig = eProto.attachShadow;
+    eProto.attachShadow = function (...args) {
+      const sr = orig.apply(this, args);
+      try { cur(this, sr); } catch (_) {}
+      return sr;
+    };
+  }
+  if (ElementCtor) patchAttachShadow(ElementCtor.prototype);
+
+  const isDetachedPermittedTile = (c, tile) => c.isConnected || (!(tile && tile.wasConnected) && Boolean(c.classList && typeof c.classList.contains === 'function' && c.classList.contains('kix-canvas-tile-content')));
+
+  function replayTile(canvas) {
+    const tile = tileLogs.get(canvas);
+    if (!tile || tile.overflow || tile.hasVolatileSource || !isDetachedPermittedTile(canvas, tile)) return false;
+    if (!canvas.width || !canvas.height || tile.ops.length === 0) return true;
+    const ops = tile.ops;
+    for (let i = 0; i < ops.length; i++) if (ops[i].type === 'drawImage' && !ops[i].sourceRef.deref()) return false;
+
+    let ctx = null;
+    try { ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null; } catch (_) { return false; }
+    if (!ctx) return false;
+    const hooks = patchedProtos.get(Object.getPrototypeOf(ctx));
+    if (!hooks) return false;
+
+    const { orig, origSetFill, origSetStroke, getState } = hooks;
+    const st = getState(ctx), savedFill = st.fillStyle, savedStroke = st.strokeStyle;
+    const applyMat = (m) => { if (m && orig.setTransform) orig.setTransform.call(ctx, m[0], m[1], m[2], m[3], m[4], m[5]); };
+
+    isReplaying = true;
+    let extraDepth = 0, didSave = false, prevShadow = false, prevDash = false;
+    try {
+      if (orig.save) { orig.save.call(ctx); didSave = true; }
+      applyStyleProps(ctx, REPLAY_RESET_PROPS, orig.setLineDash);
+      if (orig.resetTransform) orig.resetTransform.call(ctx); else if (orig.setTransform) orig.setTransform.call(ctx, 1, 0, 0, 1, 0, 0);
+      if (orig.clearRect) orig.clearRect.call(ctx, 0, 0, canvas.width, canvas.height);
+      applyMat(tile.initialMatrix);
+
+      const dark = isDarkActive();
+      for (let i = 0; i < ops.length; i++) {
+        const op = ops[i];
+        if (op.type === 'call') {
+          if (op.name === 'restore') {
+            if (extraDepth > 0) { if (orig.restore) orig.restore.call(ctx); extraDepth--; prevShadow = prevDash = true; }
+            else applyMat(op.afterMatrix);
+          } else {
+            if (op.name === 'clearRect') applyMat(op.matrix);
+            if (orig[op.name]) orig[op.name].apply(ctx, op.args);
             if (op.name === 'save') extraDepth++;
-            else if (op.name === 'restore' && extraDepth > 0) extraDepth--;
-          } else if (op.type === 'clip') {
-            let args = op.args;
-            if (op.hasRef) {
-              args = new Array(op.args.length);
-              for (let j = 0; j < op.args.length; j++) {
-                const item = op.args[j];
-                if (item && typeof item.deref === 'function') {
-                  const derefed = item.deref();
-                  if (!derefed) return false;
-                  args[j] = derefed;
-                } else {
-                  args[j] = item;
-                }
-              }
-            }
-            if (orig.clip) orig.clip.apply(ctx, args);
-          } else if (op.type === 'drawImage') {
+          }
+        } else if (op.type === 'clip') {
+          applyMat(op.matrix);
+          if (orig.clip) orig.clip.apply(ctx, op.args);
+        } else {
+          const snap = op.snap;
+          if (prevShadow && (!snap || !snap.shadowBlur)) { ctx.shadowBlur = ctx.shadowOffsetX = ctx.shadowOffsetY = 0; ctx.shadowColor = 'rgba(0, 0, 0, 0)'; }
+          if (prevDash && (!snap || !snap.lineDash) && orig.setLineDash) orig.setLineDash.call(ctx, []);
+          applyStyleProps(ctx, snap, orig.setLineDash);
+          prevShadow = Boolean(snap && snap.shadowBlur);
+          prevDash = Boolean(snap && snap.lineDash);
+          applyMat(op.matrix);
+
+          if (op.type === 'drawImage') {
             const src = op.sourceRef.deref();
             if (!src) return false;
-            applyStyleProps(ctx, op.snap);
-            if (orig.drawImage) {
-              orig.drawImage.apply(ctx, [src].concat(op.rest));
-            }
+            if (orig.drawImage) orig.drawImage.apply(ctx, [src].concat(op.rest));
           } else if (op.type === 'draw') {
-            applyStyleProps(ctx, op.snap);
-
-            let rawStyle = op.rawStyle;
-            if (op.isStyleRef) {
-              rawStyle = rawStyle && typeof rawStyle.deref === 'function' ? rawStyle.deref() : null;
-              if (!rawStyle) return false;
-            }
-
-            let args = op.args;
-            if (op.hasArgRef) {
-              args = new Array(op.args.length);
-              for (let j = 0; j < op.args.length; j++) {
-                const item = op.args[j];
-                if (item && typeof item.deref === 'function') {
-                  const derefed = item.deref();
-                  if (!derefed) return false;
-                  args[j] = derefed;
-                } else {
-                  args[j] = item;
-                }
-              }
-            }
-
-            const appliedStyle =
-              dark && typeof rawStyle === 'string'
-                ? colorEngine.transformColor(rawStyle, op.role, currentPreset)
-                : rawStyle;
-
-            const origSet = op.isStroke ? origSetStroke : origSetFill;
-            bypassingContexts.add(ctx);
-            try {
-              origSet.call(ctx, appliedStyle);
-            } finally {
-              bypassingContexts.delete(ctx);
-            }
-
-            const fn = orig[op.name];
-            if (fn) fn.apply(ctx, args);
+            const raw = op.rawStyle;
+            const applied = dark && typeof raw === 'string' ? ce.transformColor(raw, op.role, currentPreset) : raw;
+            const set = op.isStroke ? origSetStroke : origSetFill;
+            bypassCtx.add(ctx);
+            try { set.call(ctx, applied); } finally { bypassCtx.delete(ctx); }
+            if (orig[op.name]) orig[op.name].apply(ctx, op.args);
           }
         }
-        return true;
-      } catch (_) {
-        return false;
-      } finally {
-        try {
-          while (extraDepth > 0 && orig.restore) {
-            orig.restore.call(ctx);
-            extraDepth--;
-          }
-          if (didSave && orig.restore) {
-            orig.restore.call(ctx);
-          }
-        } catch (_) {
-          // ignore
-        }
-        state.fillStyle = savedFill;
-        state.strokeStyle = savedStroke;
-        bypassingContexts.add(ctx);
-        try {
-          origSetFill.call(ctx, savedFill);
-          origSetStroke.call(ctx, savedStroke);
-        } catch (_) {
-          // ignore
-        } finally {
-          bypassingContexts.delete(ctx);
-        }
-        isReplaying = false;
       }
-    }
-
-    function triggerFallbackNudge() {
+      return true;
+    } catch (_) { return false; } finally {
       try {
-        if (win && typeof win.dispatchEvent === 'function') {
-          const Evt = win.Event || (typeof Event !== 'undefined' ? Event : null);
-          if (Evt) {
-            win.dispatchEvent(new Evt('resize'));
-          }
-        }
-        const editor = doc && typeof doc.querySelector === 'function'
-          ? doc.querySelector('.kix-appview-editor')
-          : null;
-        if (editor && editor.style) {
-          const prevPadding = editor.style.paddingRight;
-          editor.style.paddingRight = '1px';
-          const restore = () => {
-            editor.style.paddingRight = prevPadding;
-          };
-          if (raf) raf(restore);
-          else restore();
-        }
-      } catch (_) {
-        // ignore
-      }
+        while (extraDepth > 0 && orig.restore) { orig.restore.call(ctx); extraDepth--; }
+        if (didSave && orig.restore) orig.restore.call(ctx);
+      } catch (_) {}
+      st.fillStyle = savedFill; st.strokeStyle = savedStroke; st.matrixDirty = true;
+      bypassCtx.add(ctx);
+      try { origSetFill.call(ctx, savedFill); origSetStroke.call(ctx, savedStroke); } catch (_) {} finally { bypassCtx.delete(ctx); }
+      isReplaying = false;
     }
-
-    function replayAllActiveTiles() {
-      pruneActiveTiles();
-      let needsFallback = false;
-      for (const ref of activeTiles) {
-        const canvas = ref.deref();
-        if (!canvas) {
-          activeTiles.delete(ref);
-          continue;
-        }
-        const tile = tileLogs.get(canvas);
-        if (!isDetachedPermittedTile(canvas, tile)) {
-          activeTiles.delete(ref);
-          continue;
-        }
-        if (!replayTile(canvas)) {
-          needsFallback = true;
-        }
-      }
-      if (needsFallback) {
-        triggerFallbackNudge();
-      }
-    }
-
-    function scheduleReplay() {
-      if (!raf) {
-        replayAllActiveTiles();
-        return;
-      }
-      if (pendingRafId !== null) return;
-      pendingRafId = raf(() => {
-        pendingRafId = null;
-        replayAllActiveTiles();
-      });
-    }
-
-    syncStateFromDom();
-    updateShadowStyles();
-    scanExistingShadowRoots();
-
-    function handleDomReady() {
-      scanExistingShadowRoots();
-    }
-    if (doc && typeof doc.addEventListener === 'function' && doc.readyState === 'loading') {
-      doc.addEventListener('DOMContentLoaded', handleDomReady, { once: true });
-    }
-
-    let observer = null;
-    if (MutationObserverCtor && doc && doc.documentElement) {
-      observer = new MutationObserverCtor(() => {
-        const prevEnabled = currentEnabled;
-        const prevPreset = currentPreset;
-        syncStateFromDom();
-        if (currentEnabled !== prevEnabled || currentPreset !== prevPreset) {
-          updateShadowStyles();
-          scanExistingShadowRoots();
-          scheduleReplay();
-        }
-      });
-      observer.observe(doc.documentElement, {
-        attributes: true,
-        attributeFilter: ['data-gddm-enabled', 'data-gddm-preset']
-      });
-    }
-
-    function handleBeforePrint() {
-      if (!isPrinting) {
-        isPrinting = true;
-        updateShadowStyles();
-        replayAllActiveTiles();
-      }
-    }
-
-    function handleAfterPrint() {
-      if (isPrinting) {
-        isPrinting = false;
-        updateShadowStyles();
-        replayAllActiveTiles();
-      }
-    }
-
-    function handlePrintMediaChange(e) {
-      const next = Boolean(e && e.matches);
-      if (next !== isPrinting) {
-        isPrinting = next;
-        updateShadowStyles();
-        replayAllActiveTiles();
-      }
-    }
-
-    let printMql = null;
-    if (win && typeof win.addEventListener === 'function') {
-      win.addEventListener('beforeprint', handleBeforePrint);
-      win.addEventListener('afterprint', handleAfterPrint);
-    }
-    if (win && typeof win.matchMedia === 'function') {
-      try {
-        printMql = win.matchMedia('print');
-        if (printMql && typeof printMql.addEventListener === 'function') {
-          printMql.addEventListener('change', handlePrintMediaChange);
-        } else if (printMql && typeof printMql.addListener === 'function') {
-          printMql.addListener(handlePrintMediaChange);
-        }
-      } catch (_) {
-        // ignore
-      }
-    }
-
-    function destroy() {
-      if (CanvasCtx2D) {
-        activeInstances.delete(CanvasCtx2D.prototype);
-      }
-      if (observer) {
-        observer.disconnect();
-        observer = null;
-      }
-      if (doc && typeof doc.removeEventListener === 'function') {
-        doc.removeEventListener('DOMContentLoaded', handleDomReady);
-      }
-      if (win && typeof win.removeEventListener === 'function') {
-        win.removeEventListener('beforeprint', handleBeforePrint);
-        win.removeEventListener('afterprint', handleAfterPrint);
-      }
-      if (printMql) {
-        if (typeof printMql.removeEventListener === 'function') {
-          printMql.removeEventListener('change', handlePrintMediaChange);
-        } else if (typeof printMql.removeListener === 'function') {
-          printMql.removeListener(handlePrintMediaChange);
-        }
-      }
-      shadowSheetText = '';
-      if (sharedShadowSheet && typeof sharedShadowSheet.replaceSync === 'function') {
-        try {
-          sharedShadowSheet.replaceSync('');
-        } catch (_) {
-          // ignore
-        }
-      }
-    }
-
-    const instance = {
-      isDarkActive,
-      isKixCanvas,
-      replayAllActiveTiles,
-      getStateForTest: () => ({
-        enabled: currentEnabled,
-        preset: currentPreset,
-        isPrinting,
-        activeTileCount: activeTiles.size,
-        shadowRootCount: shadowRoots.size
-      }),
-      getTileLogForTest: (canvas) => tileLogs.get(canvas),
-      getShadowSheetTextForTest: () => shadowSheetText,
-      getShadowSheetForTest: () => sharedShadowSheet,
-      destroy
-    };
-
-    if (CanvasCtx2D) {
-      activeInstances.set(CanvasCtx2D.prototype, instance);
-    }
-
-    return instance;
   }
 
-  const handedOffEngine = globalThis[COLOR_ENGINE_SYMBOL];
-  if (COLOR_ENGINE_SYMBOL in globalThis) {
-    delete globalThis[COLOR_ENGINE_SYMBOL];
+  function triggerFallbackNudge() {
+    try {
+      const Evt = (win && win.Event) || (typeof Event !== 'undefined' ? Event : null);
+      if (!Evt) return;
+      if (win && typeof win.dispatchEvent === 'function') win.dispatchEvent(new Evt('resize'));
+      const ed = doc && typeof doc.querySelector === 'function' ? doc.querySelector('.kix-appview-editor') : null;
+      if (ed && typeof ed.dispatchEvent === 'function') ed.dispatchEvent(new Evt('scroll'));
+    } catch (_) {}
   }
 
-  if (typeof module === 'object' && module && typeof module.exports === 'object') {
-    module.exports = { installCanvasEngine };
-  } else if (handedOffEngine) {
-    installCanvasEngine({
-      window: typeof window !== 'undefined' ? window : globalThis,
-      document: typeof document !== 'undefined' ? document : null,
-      colorEngine: handedOffEngine
+  function replayAllActiveTiles() {
+    pruneActiveTiles();
+    let fb = false;
+    for (const ref of activeTiles) {
+      const c = ref.deref();
+      if (!c || !isDetachedPermittedTile(c, tileLogs.get(c))) { activeTiles.delete(ref); continue; }
+      if (!replayTile(c)) fb = true;
+    }
+    if (fb) triggerFallbackNudge();
+  }
+
+  syncStateFromDom();
+  updateShadowStyles();
+  scanExistingShadowRoots();
+
+  const handleDomReady = () => scanExistingShadowRoots();
+  if (doc && typeof doc.addEventListener === 'function' && doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', handleDomReady, { once: true });
+
+  let observer = null;
+  if (MutationObserverCtor && doc && doc.documentElement) {
+    observer = new MutationObserverCtor(() => {
+      const pe = currentEnabled, pp = currentPreset;
+      syncStateFromDom();
+      if (currentEnabled !== pe || currentPreset !== pp) {
+        updateShadowStyles();
+        if (shadowRoots.size === 0) scanExistingShadowRoots();
+        replayAllActiveTiles();
+      }
     });
+    observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-gddm-enabled', 'data-gddm-preset'] });
   }
+
+  const setPrinting = (next) => { if (next !== isPrinting) { isPrinting = next; updateShadowStyles(); replayAllActiveTiles(); } };
+  const onBeforePrint = () => setPrinting(true), onAfterPrint = () => setPrinting(false), onPrintMedia = (e) => setPrinting(Boolean(e && e.matches));
+
+  let printMql = null;
+  if (win && typeof win.addEventListener === 'function') { win.addEventListener('beforeprint', onBeforePrint); win.addEventListener('afterprint', onAfterPrint); }
+  if (win && typeof win.matchMedia === 'function') {
+    try {
+      printMql = win.matchMedia('print');
+      if (printMql && typeof printMql.addEventListener === 'function') printMql.addEventListener('change', onPrintMedia);
+      else if (printMql && typeof printMql.addListener === 'function') printMql.addListener(onPrintMedia);
+    } catch (_) {}
+  }
+
+  function destroy() {
+    if (CanvasCtx2D) activeInstances.delete(CanvasCtx2D.prototype);
+    if (observer) { observer.disconnect(); observer = null; }
+    if (doc && typeof doc.removeEventListener === 'function') doc.removeEventListener('DOMContentLoaded', handleDomReady);
+    if (win && typeof win.removeEventListener === 'function') { win.removeEventListener('beforeprint', onBeforePrint); win.removeEventListener('afterprint', onAfterPrint); }
+    if (printMql) {
+      if (typeof printMql.removeEventListener === 'function') printMql.removeEventListener('change', onPrintMedia);
+      else if (typeof printMql.removeListener === 'function') printMql.removeListener(onPrintMedia);
+    }
+    shadowText = '';
+    if (sharedSheet && typeof sharedSheet.replaceSync === 'function') { try { sharedSheet.replaceSync(''); } catch (_) {} }
+  }
+
+  const instance = {
+    isDarkActive, isKixCanvas, replayAllActiveTiles,
+    getStateForTest: () => ({ enabled: currentEnabled, preset: currentPreset, isPrinting, activeTileCount: activeTiles.size, shadowRootCount: shadowRoots.size }),
+    getTileLogForTest: (c) => tileLogs.get(c),
+    getShadowSheetTextForTest: () => shadowText,
+    getShadowSheetForTest: () => sharedSheet,
+    destroy
+  };
+  if (CanvasCtx2D) activeInstances.set(CanvasCtx2D.prototype, instance);
+  return instance;
+}
+
+const handedOff = globalThis[CE_SYM];
+if (CE_SYM in globalThis) delete globalThis[CE_SYM];
+if (typeof module === 'object' && module && typeof module.exports === 'object') module.exports = { installCanvasEngine };
+else if (handedOff) installCanvasEngine({ window: typeof window !== 'undefined' ? window : globalThis, document: typeof document !== 'undefined' ? document : null, colorEngine: handedOff });
 })();

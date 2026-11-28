@@ -21,6 +21,7 @@ const COLOR_ENGINE_SYM = Symbol.for('gddm.colorEngine.v1');
 function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal', devicePixelRatio = 1 } = {}) {
   const nativeCalls = [];
   let createdCanvasCount = 0;
+  const canvasRegistry = [];
   const observers = new Set();
   const windowListeners = new Map();
   const mqlListeners = new Set();
@@ -44,6 +45,24 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     ellipse() {}
     bezierCurveTo() {}
     quadraticCurveTo() {}
+    clip() {
+      nativeCalls.push({ op: 'clip', canvas: this.canvas });
+    }
+    reset() {
+      const st = getCtxState(this);
+      st.fillStyle = '#000000';
+      st.strokeStyle = '#000000';
+      rawFillStyleSlot.set(this, '#000000');
+      rawStrokeStyleSlot.set(this, '#000000');
+      st.stack.length = 0;
+      st.a = 1; st.b = 0; st.c = 0; st.d = 1; st.e = 0; st.f = 0;
+      this.globalAlpha = 1;
+      this.globalCompositeOperation = 'source-over';
+      this.shadowBlur = 0;
+      this.shadowColor = 'rgba(0, 0, 0, 0)';
+      this.letterSpacing = '0px';
+      this._lineDash = [];
+    }
   }
 
   class MockDOMMatrix {
@@ -86,9 +105,26 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
       this.globalAlpha = 1;
       this.globalCompositeOperation = 'source-over';
       this.lineWidth = 1;
+      this.shadowColor = 'rgba(0, 0, 0, 0)';
+      this.shadowBlur = 0;
+      this.shadowOffsetX = 0;
+      this.shadowOffsetY = 0;
+      this.filter = 'none';
+      this.imageSmoothingEnabled = true;
+      this.letterSpacing = '0px';
+      this.wordSpacing = '0px';
+      this._lineDash = [];
       rawFillStyleSlot.set(this, '#000000');
       rawStrokeStyleSlot.set(this, '#000000');
       getCtxState(this);
+    }
+
+    getLineDash() {
+      return this._lineDash.slice();
+    }
+
+    setLineDash(segments) {
+      this._lineDash = Array.isArray(segments) ? segments.slice() : [];
     }
 
     get fillStyle() {
@@ -117,6 +153,15 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         strokeStyle: st.strokeStyle,
         globalAlpha: this.globalAlpha,
         globalCompositeOperation: this.globalCompositeOperation,
+        shadowColor: this.shadowColor,
+        shadowBlur: this.shadowBlur,
+        shadowOffsetX: this.shadowOffsetX,
+        shadowOffsetY: this.shadowOffsetY,
+        filter: this.filter,
+        imageSmoothingEnabled: this.imageSmoothingEnabled,
+        letterSpacing: this.letterSpacing,
+        wordSpacing: this.wordSpacing,
+        lineDash: this._lineDash.slice(),
         a: st.a,
         b: st.b,
         c: st.c,
@@ -137,6 +182,15 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         st.strokeStyle = prev.strokeStyle;
         this.globalAlpha = prev.globalAlpha;
         this.globalCompositeOperation = prev.globalCompositeOperation;
+        this.shadowColor = prev.shadowColor;
+        this.shadowBlur = prev.shadowBlur;
+        this.shadowOffsetX = prev.shadowOffsetX;
+        this.shadowOffsetY = prev.shadowOffsetY;
+        this.filter = prev.filter;
+        this.imageSmoothingEnabled = prev.imageSmoothingEnabled;
+        this.letterSpacing = prev.letterSpacing;
+        this.wordSpacing = prev.wordSpacing;
+        this._lineDash = prev.lineDash.slice();
         rawFillStyleSlot.set(this, prev.fillStyle);
         rawStrokeStyleSlot.set(this, prev.strokeStyle);
         st.a = prev.a;
@@ -198,8 +252,27 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     ellipse() {}
     bezierCurveTo() {}
     quadraticCurveTo() {}
+    clip() {
+      nativeCalls.push({ op: 'clip', canvas: this.canvas });
+    }
+    reset() {
+      const st = getCtxState(this);
+      st.fillStyle = '#000000';
+      st.strokeStyle = '#000000';
+      rawFillStyleSlot.set(this, '#000000');
+      rawStrokeStyleSlot.set(this, '#000000');
+      st.stack.length = 0;
+      st.a = 1; st.b = 0; st.c = 0; st.d = 1; st.e = 0; st.f = 0;
+      this.globalAlpha = 1;
+      this.globalCompositeOperation = 'source-over';
+      this.shadowBlur = 0;
+      this.shadowColor = 'rgba(0, 0, 0, 0)';
+      this.letterSpacing = '0px';
+      this._lineDash = [];
+    }
 
     fillText(text, x, y) {
+      const st = getCtxState(this);
       nativeCalls.push({
         op: 'fillText',
         canvas: this.canvas,
@@ -207,6 +280,10 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         x,
         y,
         fillStyle: rawFillStyleSlot.get(this),
+        matrix: [st.a, st.b, st.c, st.d, st.e, st.f],
+        shadowBlur: this.shadowBlur,
+        shadowColor: this.shadowColor,
+        letterSpacing: this.letterSpacing,
       });
     }
 
@@ -272,6 +349,8 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         pathArg,
         lineWidth: this.lineWidth,
         strokeStyle: rawStrokeStyleSlot.get(this),
+        shadowBlur: this.shadowBlur,
+        lineDash: this._lineDash.slice(),
       });
     }
 
@@ -300,9 +379,26 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
       this.globalAlpha = 1;
       this.globalCompositeOperation = 'source-over';
       this.lineWidth = 1;
+      this.shadowColor = 'rgba(0, 0, 0, 0)';
+      this.shadowBlur = 0;
+      this.shadowOffsetX = 0;
+      this.shadowOffsetY = 0;
+      this.filter = 'none';
+      this.imageSmoothingEnabled = true;
+      this.letterSpacing = '0px';
+      this.wordSpacing = '0px';
+      this._lineDash = [];
       rawFillStyleSlot.set(this, '#000000');
       rawStrokeStyleSlot.set(this, '#000000');
       getCtxState(this);
+    }
+
+    getLineDash() {
+      return this._lineDash.slice();
+    }
+
+    setLineDash(segments) {
+      this._lineDash = Array.isArray(segments) ? segments.slice() : [];
     }
     get fillStyle() {
       return rawFillStyleSlot.get(this);
@@ -368,6 +464,7 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         add: (c) => this._classes.add(c),
         remove: (c) => this._classes.delete(c),
       };
+      canvasRegistry.push(this);
     }
 
     get width() {
@@ -448,7 +545,23 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     },
   };
 
-  const editorNode = { style: { paddingTop: '' } };
+  const scrollTopHistory = [];
+  let _scrollTop = 0;
+  const editorNode = {
+    style: { paddingTop: '', paddingRight: '' },
+    scrollHeight: 2000,
+    clientHeight: 800,
+    get scrollTop() {
+      return _scrollTop;
+    },
+    set scrollTop(v) {
+      _scrollTop = v;
+      scrollTopHistory.push(v);
+    },
+    dispatchEvent() {
+      return true;
+    },
+  };
   const domElements = [];
 
   class MockCSSStyleSheet {
@@ -516,6 +629,9 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     },
     querySelectorAll(sel) {
       if (!sel) return [];
+      if (sel.includes('canvas.kix-canvas-tile-content')) {
+        return canvasRegistry.filter((c) => c.isConnected && c.classList.contains('kix-canvas-tile-content'));
+      }
       const parts = sel.split(',').map((s) => s.trim());
       return domElements.filter((el) =>
         parts.some((p) => el.closest(p))
@@ -645,6 +761,8 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     CanvasGradient,
     CanvasPattern,
     documentElement,
+    editorNode,
+    scrollTopHistory,
     nativeCalls,
     get createdCanvasCount() {
       return createdCanvasCount;
@@ -1212,5 +1330,296 @@ describe('canvas-engine: Illegal Invocation & Replay Robustness', () => {
       env.flushRAF();
     });
     assert.ok(resizeCount >= 1, 'Fallback resize nudge should fire cleanly on unreplayable tiles');
+  });
+});
+
+describe('canvas-engine: Toggle CTM & Unmatched Restore Guard Safety', () => {
+  it('preserves pre-clearRect CTM across dark -> light -> dark toggle without vertical/horizontal shift', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+
+    ctx.scale(2, 2);
+    ctx.translate(40, 24);
+    ctx.clearRect(0, 0, 800, 1000);
+    ctx.fillStyle = '#000000';
+    ctx.fillText('sdgfdsg', 10, 20);
+
+    const origCall = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'sdgfdsg');
+    assert.deepEqual(origCall.matrix, [2, 0, 0, 2, 80, 48]);
+
+    // Toggle dark -> light ("0")
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    env.flushRAF();
+
+    const lightCall = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'sdgfdsg');
+    assert.ok(lightCall, 'Expected fillText replay on toggle OFF');
+    assert.deepEqual(lightCall.matrix, [2, 0, 0, 2, 80, 48]);
+    assert.equal(lightCall.fillStyle.toLowerCase(), '#000000');
+
+    // Toggle light -> dark ("1")
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '1';
+    env.flushRAF();
+
+    const darkCall = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'sdgfdsg');
+    assert.ok(darkCall, 'Expected fillText replay on toggle ON');
+    assert.deepEqual(darkCall.matrix, [2, 0, 0, 2, 80, 48]);
+    assert.equal(darkCall.fillStyle.toLowerCase(), '#e6e8ec');
+  });
+
+  it('never pops replayTile guard save() on unmatched restore() and preserves post-restore CTM', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+
+    // Live outer transform + save BEFORE clearRect
+    ctx.save();
+    ctx.translate(0, 18);
+    ctx.clearRect(0, 0, 800, 1000);
+    ctx.fillStyle = '#000000';
+    ctx.fillText('line1', 10, 20);
+    ctx.restore(); // unmatched relative to post-clearRect log!
+    ctx.fillText('line2', 10, 40);
+
+    // Put distinct live CTM on ctx after drawing to verify replayTile guard save/restore keeps live ctx intact
+    ctx.translate(123, 456);
+    const liveBefore = ctx.getTransform();
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    env.flushRAF();
+
+    const l1 = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'line1');
+    const l2 = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'line2');
+    assert.ok(l1 && l2, 'Both pre-restore and post-restore lines must replay');
+    assert.deepEqual(l1.matrix, [1, 0, 0, 1, 0, 18]);
+    assert.deepEqual(l2.matrix, [1, 0, 0, 1, 0, 0]);
+
+    // Live ctx transform after replay must still match liveBefore (guard save was NOT popped!)
+    const liveAfter = ctx.getTransform();
+    assert.deepEqual(
+      [liveAfter.a, liveAfter.b, liveAfter.c, liveAfter.d, liveAfter.e, liveAfter.f],
+      [liveBefore.a, liveBefore.b, liveBefore.c, liveBefore.d, liveBefore.e, liveBefore.f]
+    );
+  });
+
+  it('preserves extended style properties (shadowBlur, shadowColor, letterSpacing) across toggle replay', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.shadowBlur = 4;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0.25)';
+    ctx.letterSpacing = '1.5px';
+    ctx.fillText('styled', 10, 20);
+
+    // Reset live props to defaults before toggling to confirm replay restores the snapshot
+    ctx.shadowBlur = 0;
+    ctx.shadowColor = 'rgba(0, 0, 0, 0)';
+    ctx.letterSpacing = '0px';
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    env.flushRAF();
+
+    const replayed = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'styled');
+    assert.ok(replayed);
+    assert.equal(replayed.shadowBlur, 4);
+    assert.equal(replayed.shadowColor, 'rgba(0, 0, 0, 0.25)');
+    assert.equal(replayed.letterSpacing, '1.5px');
+  });
+});
+
+describe('canvas-engine: Clipped clearRect, Direct Refs, reset() & Sync Replay', () => {
+  it('ignores clipped clearRect() so partial dirty-band clears never wipe the tile log', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 800, 1000);
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Preserved line', 40, 60);
+
+    // Band-clipped clearRect(0, 0, 800, 1000) must NOT wipe the tile log!
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 100, 800, 40);
+    ctx.clip();
+    ctx.clearRect(0, 0, 800, 1000);
+    ctx.restore();
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+
+    const replayedText = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'Preserved line');
+    assert.ok(replayedText, 'Clipped clearRect must not wipe prior tile ops');
+    assert.equal(replayedText.fillStyle.toLowerCase(), '#000000');
+  });
+
+  it('replays temporary Path2D/CanvasGradient without WeakRef eviction and aborts before clearRect if drawImage WeakRef dies', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+
+    const grad = new env.CanvasGradient();
+    const p2d = new env.MockPath2D('M10 10 H 30 V 30 H 10 Z');
+    ctx.fillStyle = grad;
+    ctx.fill(p2d);
+
+    let clipP2d = new env.MockPath2D();
+    clipP2d.rect(0, 0, 400, 400);
+    ctx.clip(clipP2d);
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Under path', 20, 40);
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    assert.ok(env.nativeCalls.find((c) => c.op === 'fill' && c.fillStyle === grad));
+    assert.ok(env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'Under path'));
+
+    // Now test pre-scan abort BEFORE clearRect when a drawImage source WeakRef is dead
+    env.documentElement.dataset.gddmEnabled = '1';
+    ctx.clearRect(0, 0, 800, 1000);
+
+    // Override WeakRef inside VM momentarily to simulate GC'd image source
+    const origWeakRef = env.vmGlobal.WeakRef;
+    env.vmGlobal.WeakRef = class DeadWeakRef {
+      deref() {
+        return undefined;
+      }
+    };
+    ctx.drawImage({ width: 10, height: 10 }, 0, 0);
+    env.vmGlobal.WeakRef = origWeakRef;
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    const clearCallsOnAbort = env.nativeCalls.filter((c) => c.op === 'clearRect');
+    assert.equal(clearCallsOnAbort.length, 0, 'Dead drawImage WeakRef must abort BEFORE calling clearRect');
+  });
+
+  it('hooks ctx.reset() to clear tile ops and reset tracked fillStyle and hasClip', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+
+    ctx.fillStyle = '#1155cc';
+    ctx.beginPath();
+    ctx.rect(0, 0, 100, 100);
+    ctx.clip();
+    ctx.fillText('Before reset', 10, 20);
+
+    ctx.reset();
+    assert.equal(ctx.fillStyle, '#000000');
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    const replayed = env.nativeCalls.filter((c) => c.op === 'fillText');
+    assert.equal(replayed.length, 0, 'ctx.reset() must clear old tile ops');
+  });
+
+  it('replays active tiles synchronously on toggle and never mutates editor.style.paddingRight on fallback', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 800, 1000);
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Sync toggle line', 20, 40);
+
+    // Synchronous check: DO NOT call env.flushRAF()!
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+
+    const syncRect = env.nativeCalls.find((c) => c.op === 'fillRect');
+    const syncText = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'Sync toggle line');
+    assert.ok(syncRect && syncText, 'Toggle replay must execute synchronously in the MutationObserver turn');
+    assert.equal(syncRect.fillStyle.toLowerCase(), '#ffffff');
+    assert.equal(syncText.fillStyle.toLowerCase(), '#000000');
+
+    // Overflow fallback must NEVER mutate editorNode.style.paddingRight
+    ctx.clearRect(0, 0, 800, 1000);
+    for (let i = 0; i < 4050; i++) {
+      ctx.fillText('x', 1, 1);
+    }
+    env.documentElement.dataset.gddmEnabled = '1';
+    env.flushRAF();
+    assert.equal(env.editorNode.style.paddingRight, '', 'Fallback nudge must never mutate paddingRight');
+  });
+
+  it('resets shadowBlur and lineDash between replayed ops when subsequent ops use defaults', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 600,
+      height: 600,
+    });
+    const ctx = canvas.getContext('2d');
+
+    ctx.strokeStyle = '#ff0000';
+    ctx.shadowBlur = 4;
+    ctx.setLineDash([4, 2]);
+    ctx.stroke(new env.MockPath2D('M 0 0 L 50 50'));
+
+    ctx.strokeStyle = '#000000';
+    ctx.shadowBlur = 0;
+    ctx.setLineDash([]);
+    ctx.stroke(new env.MockPath2D('M 0 20 L 50 70'));
+
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+
+    const strokes = env.nativeCalls.filter((c) => c.op === 'stroke');
+    assert.equal(strokes.length, 2);
+    assert.equal(strokes[0].shadowBlur, 4);
+    assert.deepEqual([...strokes[0].lineDash], [4, 2]);
+    assert.equal(strokes[1].shadowBlur, 0, 'Replay must reset shadowBlur back to 0 for default ops');
+    assert.deepEqual([...strokes[1].lineDash], [], 'Replay must reset lineDash back to [] for solid ops');
   });
 });

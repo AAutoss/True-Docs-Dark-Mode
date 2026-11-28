@@ -1,87 +1,34 @@
 'use strict';
-
-(function () {
-  const DEFAULT_ENABLED = true;
-  const DEFAULT_PRESET = 'charcoal';
-  const VALID_PRESETS = new Set(['charcoal', 'slate', 'midnight']);
-
-  const popupRoot = document.getElementById('popup-root');
-  const toggleSwitch = document.getElementById('toggle-switch');
-  const statusLabel = document.getElementById('status-label');
-  const presetButtons = Array.from(document.querySelectorAll('.preset-card[data-preset]'));
-
-  let currentState = {
-    enabled: DEFAULT_ENABLED,
-    preset: DEFAULT_PRESET,
-  };
-
-  function normalizePreset(value) {
-    return typeof value === 'string' && VALID_PRESETS.has(value) ? value : DEFAULT_PRESET;
-  }
-
-  function render(state) {
-    const enabled = Boolean(state.enabled);
-    const preset = normalizePreset(state.preset);
-    currentState = { enabled, preset };
-
-    popupRoot.dataset.enabled = enabled ? 'true' : 'false';
-    toggleSwitch.setAttribute('aria-checked', enabled ? 'true' : 'false');
-    statusLabel.textContent = enabled ? 'ON' : 'OFF';
-
-    for (const button of presetButtons) {
-      const isSelected = button.dataset.preset === preset;
-      button.setAttribute('aria-checked', isSelected ? 'true' : 'false');
-    }
-  }
-
-  function loadInitialState() {
-    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
-      render(currentState);
-      return;
-    }
-
-    chrome.storage.local.get(
-      { enabled: DEFAULT_ENABLED, preset: DEFAULT_PRESET },
-      function (items) {
-        render({
-          enabled: Boolean(items.enabled),
-          preset: normalizePreset(items.preset),
-        });
-      }
-    );
-  }
-
-  toggleSwitch.addEventListener('click', function () {
-    const nextEnabled = !currentState.enabled;
-    render({ enabled: nextEnabled, preset: currentState.preset });
-    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.set({ enabled: nextEnabled });
-    }
+(function(){
+const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']);
+const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.querySelector('.shortcut'),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local;
+let cur={enabled:DEF_ON,preset:DEF_PRE};
+const norm=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
+function render(s){
+  const on=Boolean(s.enabled),pre=norm(s.preset);
+  cur={enabled:on,preset:pre};
+  root.dataset.enabled=on?'true':'false';
+  sw.setAttribute('aria-checked',on?'true':'false');
+  lbl.textContent=on?'ON':'OFF';
+  for(const b of btns)b.setAttribute('aria-checked',b.dataset.preset===pre?'true':'false');
+}
+function renderSc(sc){
+  if(!scEl||typeof sc!=='string'||!sc.trim())return;
+  const t=sc.trim(),parts=t.includes('+')?t.split('+').map(p=>p.trim()).filter(Boolean):Array.from(t.matchAll(/[\u2325\u21E7\u2303\u2318]|[^\s\u2325\u21E7\u2303\u2318]+/g),m=>m[0]);
+  if(!parts.length)return;
+  scEl.replaceChildren();
+  parts.forEach((p,i)=>{
+    if(i>0){const sp=document.createElement('span');sp.className='kbd-plus';sp.textContent='+';scEl.appendChild(sp);}
+    const k=document.createElement('kbd');k.textContent=p;scEl.appendChild(k);
   });
-
-  for (const button of presetButtons) {
-    button.addEventListener('click', function () {
-      const nextPreset = normalizePreset(button.dataset.preset);
-      if (!VALID_PRESETS.has(nextPreset)) {
-        return;
-      }
-      render({ enabled: currentState.enabled, preset: nextPreset });
-      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-        chrome.storage.local.set({ preset: nextPreset });
-      }
-    });
-  }
-
-  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
-    chrome.storage.onChanged.addListener(function (changes, areaName) {
-      if (areaName !== 'local') {
-        return;
-      }
-      const nextEnabled = changes.enabled ? Boolean(changes.enabled.newValue) : currentState.enabled;
-      const nextPreset = changes.preset ? normalizePreset(changes.preset.newValue) : currentState.preset;
-      render({ enabled: nextEnabled, preset: nextPreset });
-    });
-  }
-
-  loadInitialState();
+}
+sw.addEventListener('click',()=>{const enabled=!cur.enabled;render({enabled,preset:cur.preset});if(st)st.set({enabled});});
+for(const b of btns)b.addEventListener('click',()=>{const preset=norm(b.dataset.preset);render({enabled:cur.enabled,preset});if(st)st.set({preset});});
+if(st){
+  st.get({enabled:DEF_ON,preset:DEF_PRE},it=>render({enabled:Boolean(it.enabled),preset:norm(it.preset)}));
+  if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((ch,area)=>{if(area==='local')render({enabled:ch.enabled?Boolean(ch.enabled.newValue):cur.enabled,preset:ch.preset?norm(ch.preset.newValue):cur.preset});});
+}else render(cur);
+if(typeof chrome!=='undefined'&&chrome.commands&&typeof chrome.commands.getAll==='function'){
+  try{Promise.resolve(chrome.commands.getAll()).then(cmds=>{const c=Array.isArray(cmds)?cmds.find(e=>e&&e.name==='toggle-dark-mode'):null;if(c&&c.shortcut)renderSc(c.shortcut);},()=>{});}catch(_e){}
+}
 })();

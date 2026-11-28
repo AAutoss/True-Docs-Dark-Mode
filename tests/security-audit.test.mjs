@@ -132,11 +132,11 @@ describe('security-audit: manifest.json & Assets', () => {
 describe('security-audit: Static Code & Bundle Audit', () => {
   const allFiles = walkFiles(extDir);
 
-  it('keeps total uncompressed extension size under 150 KB', () => {
+  it('keeps total uncompressed extension size under 140 KB (143,360 bytes)', () => {
     const totalBytes = allFiles.reduce((sum, f) => sum + fs.statSync(f).size, 0);
     assert.ok(
-      totalBytes < 150 * 1024,
-      `Extension size ${totalBytes} bytes exceeds 150 KB budget`
+      totalBytes < 140 * 1024,
+      `Extension size ${totalBytes} bytes exceeds 140 KB budget (143,360 bytes)`
     );
   });
 

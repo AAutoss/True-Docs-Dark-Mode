@@ -6,8 +6,10 @@ import http.server
 import os
 import pathlib
 import socketserver
+import struct
 import tempfile
 import threading
+import zlib
 
 from playwright.sync_api import sync_playwright
 
@@ -48,6 +50,71 @@ def parse_rgba(css_color: str):
 def is_bright_white(rgba):
     r, g, b, a = rgba
     return r > 220 and g > 220 and b > 220 and a > 0.5
+
+
+def decode_png_rgba(png_bytes: bytes):
+    """Decode RGBA/RGB PNG bytes via stdlib into (width, height, bpp, rows)."""
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+    pos = 8
+    width = height = bit_depth = color_type = 0
+    idat_chunks = []
+    while pos + 12 <= len(png_bytes):
+        length = struct.unpack(">I", png_bytes[pos : pos + 4])[0]
+        ctype = png_bytes[pos + 4 : pos + 8]
+        data = png_bytes[pos + 8 : pos + 8 + length]
+        pos += 12 + length
+        if ctype == b"IHDR":
+            width, height, bit_depth, color_type = struct.unpack(">IIBB", data[:10])
+        elif ctype == b"IDAT":
+            idat_chunks.append(data)
+        elif ctype == b"IEND":
+            break
+    assert bit_depth == 8 and color_type in (2, 6), f"Unsupported PNG format: {bit_depth}/{color_type}"
+    bpp = 3 if color_type == 2 else 4
+    stride = width * bpp
+    raw = zlib.decompress(b"".join(idat_chunks))
+    prev = bytearray(stride)
+    rows = []
+    idx = 0
+    for _ in range(height):
+        filt = raw[idx]
+        idx += 1
+        row = bytearray(raw[idx : idx + stride])
+        idx += stride
+        if filt == 1:
+            for i in range(bpp, stride):
+                row[i] = (row[i] + row[i - bpp]) & 0xFF
+        elif filt == 2:
+            for i in range(stride):
+                row[i] = (row[i] + prev[i]) & 0xFF
+        elif filt == 3:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                row[i] = (row[i] + ((a + prev[i]) >> 1)) & 0xFF
+        elif filt == 4:
+            for i in range(stride):
+                a = row[i - bpp] if i >= bpp else 0
+                b = prev[i]
+                c = prev[i - bpp] if i >= bpp else 0
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                pr = a if pa <= pb and pa <= pc else (b if pb <= pc else c)
+                row[i] = (row[i] + pr) & 0xFF
+        rows.append(row)
+        prev = row
+    return width, height, bpp, rows
+
+
+def max_png_pixel_chroma(png_bytes: bytes) -> int:
+    width, height, bpp, rows = decode_png_rgba(png_bytes)
+    max_chroma = 0
+    for row in rows:
+        for x in range(0, width * bpp, bpp):
+            r, g, b = row[x], row[x + 1], row[x + 2]
+            ch = max(r, g, b) - min(r, g, b)
+            if ch > max_chroma:
+                max_chroma = ch
+    return max_chroma
 
 
 def assert_not_white_box(page, selector, label=None):
@@ -258,6 +325,131 @@ def main():
                     f"#docs-toolbar-mode-switcher must use inset box-shadow, got {toolbar_polish['modeShadow']}"
                 )
 
+                # Assert transparent #docs-branding-container (no 64x64 occlusion wall), native title label/focus behavior, & non-identity opacity(0.99) ClearType AA
+                chrome_typo = page.evaluate(
+                    """() => {
+                        const cs = (s) => getComputedStyle(document.querySelector(s));
+                        const chrome = cs('#docs-chrome');
+                        const branding = cs('#docs-branding-container');
+                        const header = cs('#docs-header');
+                        const headerCont = cs('#docs-header-container');
+                        const titleCont = cs('#docs-titlebar-container');
+                        const titlebar = cs('#docs-titlebar');
+                        const menubar = cs('#docs-menubar');
+                        const buttons = cs('.docs-titlebar-buttons');
+                        const widget = cs('#docs-title-widget');
+                        const title = cs('.docs-title-input');
+                        const label = cs('.docs-title-input-label');
+                        const menuBtn = cs('#docs-menubar .menu-button');
+                        return {
+                            chromeFilter: chrome.filter,
+                            chromeOpacity: parseFloat(chrome.opacity),
+                            brandingBg: branding.backgroundColor,
+                            headerBg: header.backgroundColor,
+                            headerContBg: headerCont.backgroundColor,
+                            titleContBg: titleCont.backgroundColor,
+                            titlebarBg: titlebar.backgroundColor,
+                            menubarBg: menubar.backgroundColor,
+                            buttonsBg: buttons.backgroundColor,
+                            widgetFilter: widget.filter,
+                            widgetOpacity: parseFloat(widget.opacity),
+                            menubarFilter: menubar.filter,
+                            menubarOpacity: parseFloat(menubar.opacity),
+                            titleFilter: title.filter,
+                            menuBtnFilter: menuBtn.filter,
+                            titleUnfocusedColor: title.color,
+                            labelColor: label.color,
+                        };
+                    }"""
+                )
+                assert chrome_typo["chromeFilter"] == "none" and chrome_typo["chromeOpacity"] == 1.0, (
+                    f"#docs-chrome must stay uncomposited (no fixed trap), got {chrome_typo}"
+                )
+                for k in ["brandingBg", "headerBg", "headerContBg", "titleContBg", "titlebarBg", "menubarBg"]:
+                    assert parse_rgba(chrome_typo[k])[3] == 0.0, (
+                        f"Header layer {k} must be transparent (no 64x64 occlusion wall), got {chrome_typo[k]}"
+                    )
+                assert parse_rgba(chrome_typo["buttonsBg"])[:3] == (30, 31, 34), (
+                    f".docs-titlebar-buttons expected #1e1f22, got {chrome_typo['buttonsBg']}"
+                )
+                assert "opacity(0.99)" in chrome_typo["widgetFilter"] and abs(chrome_typo["widgetOpacity"] - 0.99) < 0.01, (
+                    f"#docs-title-widget ClearType suppression invalid: {chrome_typo}"
+                )
+                assert "opacity(0.99)" in chrome_typo["menubarFilter"] and abs(chrome_typo["menubarOpacity"] - 0.99) < 0.01, (
+                    f"#docs-menubar ClearType suppression invalid: {chrome_typo}"
+                )
+                assert chrome_typo["titleFilter"] == "none" and chrome_typo["menuBtnFilter"] == "none", (
+                    f"Nested .docs-title-input/.menu-button must not duplicate filter: {chrome_typo}"
+                )
+                assert parse_rgba(chrome_typo["titleUnfocusedColor"])[3] == 0.0, (
+                    f"Unfocused .docs-title-input must stay transparent to avoid double text, got {chrome_typo['titleUnfocusedColor']}"
+                )
+                assert parse_rgba(chrome_typo["labelColor"])[:3] == (230, 232, 236), (
+                    f".docs-title-input-label expected #e6e8ec, got {chrome_typo['labelColor']}"
+                )
+
+                # Verify focused title input turns visible primary text on popup surface
+                page.locator(".docs-title-input").focus()
+                focused_title = page.evaluate(
+                    "() => { const cs = getComputedStyle(document.querySelector('.docs-title-input')); return { color: cs.color, bg: cs.backgroundColor }; }"
+                )
+                assert parse_rgba(focused_title["color"])[:3] == (230, 232, 236), (
+                    f"Focused .docs-title-input expected #e6e8ec, got {focused_title}"
+                )
+                assert parse_rgba(focused_title["bg"])[:3] == (43, 45, 51), (
+                    f"Focused .docs-title-input expected #2b2d33, got {focused_title}"
+                )
+                page.evaluate("() => document.activeElement && document.activeElement.blur()")
+
+                for label, locator in [
+                    ("File menu", page.locator("#docs-file-menu")),
+                    ("Title widget", page.locator("#docs-title-widget")),
+                ]:
+                    chroma_normal = max_png_pixel_chroma(locator.screenshot())
+                    assert chroma_normal <= 25, f"{label} normal ClearType RGB fringing (max chroma={chroma_normal} > 25)"
+                    locator.hover()
+                    page.wait_for_timeout(50)
+                    chroma_hover = max_png_pixel_chroma(locator.screenshot())
+                    assert chroma_hover <= 25, f"{label} hovered ClearType RGB fringing (max chroma={chroma_hover} > 25)"
+
+                # Assert .menu-button:hover uses translucent background and x=55..62 is unoccluded on hover
+                page.locator("#docs-file-menu").hover()
+                page.wait_for_timeout(50)
+                file_hover_bg = parse_rgba(
+                    page.evaluate("() => getComputedStyle(document.querySelector('#docs-file-menu')).backgroundColor")
+                )
+                assert 0.0 < file_hover_bg[3] < 1.0 and not is_bright_white(file_hover_bg), (
+                    f"#docs-file-menu:hover must be translucent dark/light-tint, got {file_hover_bg}"
+                )
+                hdr_box = page.locator("#docs-header").bounding_box()
+                file_box = page.locator("#docs-file-menu").bounding_box()
+                hdr_png = page.locator("#docs-header").screenshot()
+                _hw, _hh, hbpp, hrows = decode_png_rgba(hdr_png)
+                fy = int(file_box["y"] - hdr_box["y"] + file_box["height"] / 2)
+                overlap_file = [
+                    (hrows[fy][x * hbpp], hrows[fy][x * hbpp + 1], hrows[fy][x * hbpp + 2])
+                    for x in range(55, 63)
+                ]
+                assert any(rgb != (30, 31, 34) for rgb in overlap_file), (
+                    f"#docs-branding-container occluded #docs-file-menu hover at x=55..62: {overlap_file}"
+                )
+
+                page.locator("input.docs-title-input").hover()
+                page.wait_for_timeout(50)
+                title_box = page.locator("input.docs-title-input").bounding_box()
+                hdr_png2 = page.locator("#docs-header").screenshot()
+                _hw2, _hh2, hbpp2, hrows2 = decode_png_rgba(hdr_png2)
+                ty_top = int(title_box["y"] - hdr_box["y"])
+                overlap_title = [
+                    (hrows2[y][x * hbpp2], hrows2[y][x * hbpp2 + 1], hrows2[y][x * hbpp2 + 2])
+                    for y in range(max(0, ty_top), min(len(hrows2), ty_top + 3))
+                    for x in range(55, 63)
+                ]
+                assert any(rgb != (30, 31, 34) for rgb in overlap_title), (
+                    f"#docs-branding-container occluded title hover border at x=55..62: {overlap_title}"
+                )
+                page.mouse.move(0, 0)
+
                 # Assert Shadow DOM Document Tabs header & Tab 1 pill are dark
                 shadow_info = page.evaluate(
                     """() => {
@@ -303,9 +495,56 @@ def main():
                 )
                 assert "invert" in filters["undoIcon"], f"Undo icon filter missing: {filters['undoIcon']}"
                 assert "invert" in filters["addonsPlus"], f"Add-ons + filter missing: {filters['addonsPlus']}"
+                assert "invert" in filters["meetIcon"], f"Meet monochrome icon must be brightened: {filters['meetIcon']}"
                 assert "invert" in filters["rulerFaceInner"], f"Ruler face inner filter missing: {filters['rulerFaceInner']}"
-                for kept in ["docsLogo", "meetIcon", "avatar", "rulerBlueHandle", "companionKeep", "canvas"]:
+                for kept in ["docsLogo", "avatar", "rulerBlueHandle", "companionKeep", "canvas"]:
                     assert filters[kept] == "none", f"{kept} must have filter: none, got {filters[kept]}"
+
+                # Assert Editing & Share dropdown arrows, unified sidebar bg, chapter hover, and Tab 1 icon preservation
+                ui_fixes = page.evaluate(
+                    """() => {
+                        const modeArrow = getComputedStyle(document.querySelector('#docs-toolbar-mode-switcher .goog-toolbar-menu-button-dropdown'));
+                        const shareArrow = getComputedStyle(document.querySelector('#scb-quick-actions-menu-button .goog-flat-menu-button-dropdown'));
+                        const sidebar = getComputedStyle(document.querySelector('.left-sidebar-container'));
+                        const headerContents = getComputedStyle(document.querySelector('.outlines-widget-chaptered .kix-outlines-widget-header-contents'));
+                        const tabIcon = getComputedStyle(document.querySelector('.chapter-item-icon .docs-icon-img'));
+                        return {
+                            modeArrowTop: modeArrow.borderTopColor,
+                            shareArrowFilter: shareArrow.filter,
+                            shareArrowTop: shareArrow.borderTopColor,
+                            sidebarBg: sidebar.backgroundColor,
+                            headerContentsBg: headerContents.backgroundColor,
+                            tabIconFilter: tabIcon.filter,
+                        };
+                    }"""
+                )
+                assert parse_rgba(ui_fixes["modeArrowTop"])[:3] == (230, 232, 236), (
+                    f"Mode switcher arrow invisible: {ui_fixes['modeArrowTop']}"
+                )
+                assert ui_fixes["shareArrowFilter"] == "none", (
+                    f"Share dropdown arrow filter must be none, got {ui_fixes['shareArrowFilter']}"
+                )
+                assert parse_rgba(ui_fixes["shareArrowTop"])[:3] == (211, 227, 253), (
+                    f"Share dropdown arrow expected #d3e3fd, got {ui_fixes['shareArrowTop']}"
+                )
+                assert parse_rgba(ui_fixes["sidebarBg"])[:3] == (19, 20, 23), (
+                    f"Sidebar bg expected #131417, got {ui_fixes['sidebarBg']}"
+                )
+                assert parse_rgba(ui_fixes["headerContentsBg"])[:3] == (19, 20, 23), (
+                    f"Header contents bg expected #131417, got {ui_fixes['headerContentsBg']}"
+                )
+                assert ui_fixes["tabIconFilter"] == "none", (
+                    f"Tab 1 icon filter must be none, got {ui_fixes['tabIconFilter']}"
+                )
+                page.locator(".chapter-item").first.hover()
+                page.wait_for_timeout(40)
+                chapter_hover_bg = parse_rgba(
+                    page.evaluate("() => getComputedStyle(document.querySelector('.chapter-item')).backgroundColor")
+                )
+                assert chapter_hover_bg[3] == 0.0, (
+                    f".chapter-item:hover must stay transparent (no full-box hover), got {chapter_hover_bg}"
+                )
+                page.mouse.move(0, 0)
                 assert filters["userCaret"] == "rgb(232, 240, 254)", f"User caret wrong: {filters['userCaret']}"
                 assert filters["collabCaret"] == "rgb(26, 115, 232)", f"Collab caret altered: {filters['collabCaret']}"
                 assert filters["defaultColorBar"] != "rgb(0, 0, 0)", "Default black color bar must brighten"

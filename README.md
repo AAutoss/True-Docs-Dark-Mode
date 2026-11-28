@@ -7,52 +7,55 @@ A fast, distortion-free dark mode extension (Manifest V3) for Google Docs (`http
 ## Screenshots
 
 ### Google Docs Editor (Dark Mode)
+
 ![Google Docs editor in dark mode](docs/screenshots/docs-editor-dark.png)
 
 ### Google Docs Home & Templates
+
 ![Google Docs home and templates in dark mode](docs/screenshots/docs-home-dark.png)
 
 ### Extension Popup Controls
+
 ![True Docs Dark Mode popup controls](docs/screenshots/popup-controls.png)
 
 ## Key Features
 
-- **Zero Image, Diagram, or Emoji Inversion**: `drawImage`, `putImageData`, embedded SVGs, color emojis, user avatars, and Google Docs brand icons retain their true original colors.
-- **Intelligent Canvas Color Engine**: Remaps dark ink, colored headings, pastel/bright highlighters, watermarks, table borders, and spelling/grammar squiggles for comfortable reading and high contrast.
-- **3 Synchronized Surface Presets**:
-  - **Charcoal** — `#1e1f22` page / `#131417` workspace / `#8ab4f8` accent
-  - **Slate** — `#181e27` page / `#0f141b` workspace / `#7cb3ff` accent
-  - **Midnight** — `#131418` page / `#0a0b0d` workspace / `#8ab4f8` accent
-- **Complete 2026 Google Docs UI Coverage**: Supports Pages & Pageless views, GM3 toolbars and dialogs, Document Tabs (including Shadow DOM tab elements), sidebars, comments, rulers, smart chips, and menus.
-- **Zero Offscreen Buffers & Instant Switching**: Proxies `CanvasRenderingContext2D` directly and replays active tile operation logs on toggle or preset change with zero page reload.
-- **bfcache & Print/PDF Safe**: Zero `unload`/`beforeunload` listeners or persistent ports; automatically restores original light colors during print or Save as PDF (`beforeprint`/`afterprint` + `@media print`).
-- **Tiny Footprint**: `< 42 KB` packaged ZIP (`< 150 KB` unpacked) with zero external dependencies.
+- **Zero Image, Diagram, or Emoji Inversion**: `drawImage`, `putImageData`, embedded SVGs, color emojis, user avatars, and Google Docs brand icons retain their true original colors.  
+- **Intelligent Canvas Color Engine**: Remaps dark ink, colored headings, pastel/bright highlighters, watermarks, table borders, and spelling/grammar squiggles for comfortable reading and high contrast.  
+- **3 Synchronized Surface Presets**:  
+  - **Charcoal**: `#1e1f22` page / `#131417` workspace / `#8ab4f8` accent  
+  - **Slate**: `#181e27` page / `#0f141b` workspace / `#7cb3ff` accent  
+  - **Midnight**: `#131418` page / `#0a0b0d` workspace / `#8ab4f8` accent  
+- **Complete 2026 Google Docs UI Coverage**: Supports Pages & Pageless views, GM3 toolbars and dialogs, Document Tabs (including Shadow DOM tab elements), sidebars, comments, rulers, smart chips, and menus.  
+- **Zero Offscreen Buffers & Instant Switching**: Proxies `CanvasRenderingContext2D` directly and replays active tile operation logs on toggle or preset change with zero page reload.  
+- **bfcache & Print/PDF Safe**: Zero `unload`/`beforeunload` listeners or persistent ports; automatically restores original light colors during print or Save as PDF (`beforeprint`/`afterprint` + `@media print`).  
+- **Tiny Footprint**: `< 40 KB` packaged ZIP (`< 115 KB` unpacked) with zero external dependencies.
 
 ## Privacy & Security
 
-- **100% Local & Offline**: Zero telemetry, zero analytics, zero external network requests.
-- **Least-Privilege Manifest**: Requests `permissions: ["storage"]` only — no `host_permissions`, `tabs`, `activeTab`, `scripting`, or `web_accessible_resources`.
+- **100% Local & Offline**: Zero telemetry, zero analytics, zero external network requests.  
+- **Least-Privilege Manifest**: Requests `permissions: ["storage"]` only, with no `host_permissions`, `tabs`, `activeTab`, `scripting`, or `web_accessible_resources`.  
 - **Strict Scope**: Content scripts run exclusively on `https://docs.google.com/document/*` and never read, index, or transmit document content.
 
 See [PRIVACY.md](PRIVACY.md) for the full privacy policy.
 
 ## Installation (Load Unpacked)
 
-1. Clone or download this repository (or extract a release build).
-2. Open `chrome://extensions` in **Chrome**, **Edge**, **Brave**, or **Chromium** (or `edge://extensions` / `brave://extensions`).
-3. Enable **Developer mode** in the top-right corner.
-4. Click **Load unpacked** and select the `extension/` folder (or `dist/unpacked/` after running `node scripts/package.mjs`).
+1. Clone or download this repository (or extract a release build).  
+2. Open `chrome://extensions` in **Chrome**, **Vivaldi**, **Edge**, **Brave**, **Opera**, or **Chromium** (or `vivaldi://extensions` / `edge://extensions` / `brave://extensions`).  
+3. Enable **Developer mode** in the top-right corner.  
+4. Click **Load unpacked** and select the `extension/` folder (or `dist/unpacked/` after running `node scripts/package.mjs`).  
 5. Open or refresh any Google Doc at `https://docs.google.com/document/`.
 
 ## Keyboard Shortcut
 
-- **Toggle Dark Mode**: `Alt+Shift+D` (Windows, Linux, and macOS)
+- **Toggle Dark Mode**: `Alt+Shift+D` (Windows, Linux, and macOS)  
 - You can customize this shortcut anytime at `chrome://extensions/shortcuts`.
 
 ## Architecture
 
 | Component | Path | Context | Role |
-| --- | --- | --- | --- |
+| :---- | :---- | :---- | :---- |
 | Manifest | `extension/manifest.json` | MV3 Config | Least-privilege configuration (`storage` only) & strict CSP |
 | State Bridge | `extension/content/bridge.js` | `ISOLATED` (`document_start`) | Syncs `chrome.storage.local` preferences to `<html data-gddm-enabled data-gddm-preset>` |
 | Color Engine | `extension/content/color-engine.js` | `MAIN` (`document_start`) | CSS color parser, WCAG contrast math, HSL remapping & bounded cache |

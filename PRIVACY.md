@@ -1,4 +1,4 @@
-# Privacy Policy — True Docs Dark Mode
+# Privacy Policy: True Docs Dark Mode
 
 **Last Updated:** 2026-11-27
 

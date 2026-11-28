@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic pure-stdlib PNG icon generator for Dark Mode for Google Docs."""
+"""Deterministic pure-stdlib PNG icon generator for True Docs Dark Mode."""
 
 from __future__ import annotations
 
@@ -61,7 +61,6 @@ def sd_circle(px: float, py: float, cx: float, cy: float, r: float) -> float:
 def sample_pixel(u: float, v: float, aa: float) -> tuple[float, float, float, float]:
     color = (0.0, 0.0, 0.0, 0.0)
 
-    # 1. Outer dark rounded-square badge
     badge_d = sd_rounded_box(u, v, 0.5, 0.5, 0.44, 0.44, 0.14)
     badge_cov = 1.0 - smoothstep(-aa, aa, badge_d)
     if badge_cov > 0.0:
@@ -71,13 +70,11 @@ def sample_pixel(u: float, v: float, aa: float) -> tuple[float, float, float, fl
         bg_b = mix(39.0, 23.0, grad_t) / 255.0
         color = blend_over(color, (bg_r, bg_g, bg_b, badge_cov))
 
-        # Subtle inner rim border
         rim_d = abs(badge_d + 0.015) - 0.014
         rim_cov = (1.0 - smoothstep(-aa, aa, rim_d)) * badge_cov
         if rim_cov > 0.0:
             color = blend_over(color, (72.0 / 255.0, 78.0 / 255.0, 90.0 / 255.0, rim_cov * 0.65))
 
-    # 2. Inner document sheet
     doc_d = sd_rounded_box(u, v, 0.44, 0.52, 0.23, 0.28, 0.045)
     doc_cov = 1.0 - smoothstep(-aa, aa, doc_d)
     if doc_cov > 0.0:
@@ -89,7 +86,6 @@ def sample_pixel(u: float, v: float, aa: float) -> tuple[float, float, float, fl
                 color, (84.0 / 255.0, 91.0 / 255.0, 105.0 / 255.0, doc_rim_cov * 0.6)
             )
 
-    # 3. Document lines (blue header accent + two crisp light lines)
     lines = (
         (0.41, 0.37, 0.135, 0.028, (138.0 / 255.0, 180.0 / 255.0, 248.0 / 255.0, 0.96)),
         (0.425, 0.48, 0.15, 0.024, (226.0 / 255.0, 230.0 / 255.0, 236.0 / 255.0, 0.92)),
@@ -103,7 +99,6 @@ def sample_pixel(u: float, v: float, aa: float) -> tuple[float, float, float, fl
             lr, lg, lb, la = line_rgba
             color = blend_over(color, (lr, lg, lb, la * l_cov))
 
-    # 4. Crescent moon badge with protective dark halo in top-right
     moon_outer = sd_circle(u, v, 0.67, 0.34, 0.165)
     moon_cut = sd_circle(u, v, 0.745, 0.285, 0.135)
     crescent_d = max(moon_outer, -moon_cut)
@@ -129,14 +124,55 @@ def png_chunk(chunk_type: bytes, data: bytes) -> bytes:
     return struct.pack(">I", len(data)) + chunk_type + data + struct.pack(">I", crc)
 
 
+def paeth(a: int, b: int, c: int) -> int:
+    p = a + b - c
+    pa = abs(p - a)
+    pb = abs(p - b)
+    pc = abs(p - c)
+    if pa <= pb and pa <= pc:
+        return a
+    if pb <= pc:
+        return b
+    return c
+
+
+def encode_best_row(row: bytes, prev: bytes) -> bytes:
+    n = len(row)
+    bpp = 4
+    candidates: list[tuple[int, int, bytes]] = []
+    for ftype in range(5):
+        buf = bytearray(n)
+        for i in range(n):
+            x = row[i]
+            a = row[i - bpp] if i >= bpp else 0
+            b = prev[i]
+            c = prev[i - bpp] if i >= bpp else 0
+            if ftype == 0:
+                val = x
+            elif ftype == 1:
+                val = x - a
+            elif ftype == 2:
+                val = x - b
+            elif ftype == 3:
+                val = x - ((a + b) >> 1)
+            else:
+                val = x - paeth(a, b, c)
+            buf[i] = val & 0xFF
+        score = sum(byte if byte < 128 else 256 - byte for byte in buf)
+        candidates.append((score, ftype, bytes(buf)))
+    _, best_type, best_buf = min(candidates, key=lambda item: (item[0], item[1]))
+    return bytes((best_type,)) + best_buf
+
+
 def render_png(size: int) -> bytes:
     samples = 4 if size <= 48 else 3
     aa = 0.85 / size
-    rows = bytearray()
+    stride = size * 4
+    prev_row = bytes(stride)
+    encoded = bytearray()
 
     for y in range(size):
-        rows.append(1)  # PNG Sub filter
-        prev_r = prev_g = prev_b = prev_a = 0
+        raw_row = bytearray(stride)
         for x in range(size):
             acc_r = acc_g = acc_b = acc_a = 0.0
             for sy in range(samples):
@@ -158,14 +194,18 @@ def render_png(size: int) -> bytes:
             else:
                 r = g = b = a = 0
 
-            rows.append((r - prev_r) & 0xFF)
-            rows.append((g - prev_g) & 0xFF)
-            rows.append((b - prev_b) & 0xFF)
-            rows.append((a - prev_a) & 0xFF)
-            prev_r, prev_g, prev_b, prev_a = r, g, b, a
+            offset = x * 4
+            raw_row[offset] = r
+            raw_row[offset + 1] = g
+            raw_row[offset + 2] = b
+            raw_row[offset + 3] = a
+
+        raw_bytes = bytes(raw_row)
+        encoded.extend(encode_best_row(raw_bytes, prev_row))
+        prev_row = raw_bytes
 
     ihdr = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    idat = zlib.compress(bytes(rows), level=9)
+    idat = zlib.compress(bytes(encoded), level=9)
     return (
         b"\x89PNG\r\n\x1a\n"
         + png_chunk(b"IHDR", ihdr)

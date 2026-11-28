@@ -7,7 +7,7 @@ Thank you for helping improve **True Docs Dark Mode**! This project prioritizes 
 - **Zero External Dependencies**: All extension, build, and test code uses vanilla JavaScript, CSS, HTML, Node.js built-ins, and Python stdlib only. Do not introduce `npm` runtime dependencies or external CDNs.
 - **Classic MV3 Content Scripts**: Content scripts under `extension/content/` must remain classic scripts wrapped in IIFEs with **no** top-level `import` or `export` syntax.
 - **Strict CSP & Least Privilege**:
-  - `manifest.json` must request `permissions: ["storage"]` only — no `host_permissions`, `tabs`, `activeTab`, `scripting`, or `web_accessible_resources`.
+  - `manifest.json` must request `permissions: ["storage"]` only, with no `host_permissions`, `tabs`, `activeTab`, `scripting`, or `web_accessible_resources`.
   - Keep `extension_pages` CSP as `script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none';`.
   - Never use `eval`, `new Function`, `innerHTML`, `outerHTML`, `document.write`, `fetch`, `XMLHttpRequest`, `WebSocket`, `sendBeacon`, `unload`, or `beforeunload`.
 - **Size Budget**: Keep the unpacked `extension/` directory under **150 KB**.
