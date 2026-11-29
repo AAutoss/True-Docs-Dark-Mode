@@ -1,0 +1,89 @@
+name: Bug report
+description: Report a rendering glitch, contrast problem, or browser compatibility issue
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Briefly describe the visual glitch, contrast issue, or unexpected behavior.
+      placeholder: Describe what you saw...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: browser
+    attributes:
+      label: Browser
+      options:
+        - Google Chrome
+        - Vivaldi
+        - Microsoft Edge
+        - Brave
+        - Opera
+        - Arc
+        - Other Chromium browser
+    validations:
+      required: true
+
+  - type: input
+    id: browser_version
+    attributes:
+      label: Browser version
+      placeholder: e.g. 131.0.6778.85
+    validations:
+      required: false
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: dropdown
+    id: docs_config
+    attributes:
+      label: Theme preset and Google Docs mode
+      options:
+        - Charcoal (Pages)
+        - Charcoal (Pageless)
+        - Slate (Pages)
+        - Slate (Pageless)
+        - Midnight (Pages)
+        - Midnight (Pageless)
+    validations:
+      required: true
+
+  - type: input
+    id: ext_version
+    attributes:
+      label: Extension version
+      placeholder: e.g. 1.1.0
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce and expected vs actual behavior
+      description: List the exact steps to reproduce, what you expected, and what happened instead.
+      placeholder: |
+        1. Open a Google Doc in ...
+        2. Toggle ...
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: Screenshots (optional)
+      description: Paste screenshots here if helpful. Please crop or redact any private document content before uploading.
+    validations:
+      required: false
