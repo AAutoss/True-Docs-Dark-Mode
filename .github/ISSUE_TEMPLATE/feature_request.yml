@@ -1,0 +1,30 @@
+name: Feature request
+description: Propose a new feature, preset, or improvement
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What limitation or use case does this address?
+      placeholder: Describe the problem you want to solve...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed solution
+      description: Describe the behavior, UI, or preset change you have in mind.
+      placeholder: Describe your proposed solution...
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Project constraints
+      description: True Docs Dark Mode adheres to a strict least-privilege and offline-first architecture.
+      options:
+        - label: 'This proposal works with `permissions: ["storage"]` only, 100% offline/local operation, and zero external dependencies.'
+          required: true

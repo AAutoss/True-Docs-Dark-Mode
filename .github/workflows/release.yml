@@ -1,0 +1,68 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Validate tag matches manifest version
+        run: |
+          python - << 'EOF'
+          import json, os, pathlib, sys
+          tag = os.environ["GITHUB_REF_NAME"]
+          manifest = json.loads(pathlib.Path("extension/manifest.json").read_text(encoding="utf-8"))
+          expected = f"v{manifest['version']}"
+          if tag != expected:
+              print(f"Tag {tag!r} does not match manifest version {expected!r}", file=sys.stderr)
+              sys.exit(1)
+          print(f"Verified release tag matches manifest: {expected}")
+          EOF
+
+      - name: Run all tests
+        run: node --test tests/*.test.mjs
+
+      - name: Package Chrome Web Store ZIP
+        run: |
+          node scripts/package.mjs
+          test -f "dist/true-docs-dark-mode-${GITHUB_REF_NAME}.zip"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          NOTES_FILE="${RUNNER_TEMP}/release-notes.md"
+          python - << 'EOF'
+          import os, pathlib, re
+          tag = os.environ["GITHUB_REF_NAME"]
+          version = tag[1:] if tag.startswith("v") else tag
+          changelog = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8")
+          pattern = re.compile(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", re.M | re.S)
+          match = pattern.search(changelog)
+          notes = match.group(1).strip() if match else ""
+          pathlib.Path(os.environ["RUNNER_TEMP"], "release-notes.md").write_text(notes, encoding="utf-8")
+          EOF
+          ZIP_PATH="dist/true-docs-dark-mode-${GITHUB_REF_NAME}.zip"
+          if [ -s "${NOTES_FILE}" ]; then
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${GITHUB_REF_NAME}" --notes-file "${NOTES_FILE}"
+          else
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${GITHUB_REF_NAME}" --generate-notes
+          fi

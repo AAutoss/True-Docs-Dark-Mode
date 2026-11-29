@@ -26,7 +26,7 @@ jobs:
           python-version: '3.12'
 
       - name: Run unit and security audit tests
-        run: node --test tests/color-engine.test.mjs tests/canvas-engine.test.mjs tests/security-audit.test.mjs
+        run: node --test tests/*.test.mjs
 
       - name: Package Chrome Web Store ZIP
         run: node scripts/package.mjs
