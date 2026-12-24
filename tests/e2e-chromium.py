@@ -606,6 +606,8 @@ def main():
                             rulerFaceBg: cs('.docs-ruler-face')?.backgroundColor,
                             rulerInnerBg: cs('.docs-ruler-face-inner')?.backgroundColor,
                             rulerMaskOpacity: cs('.docs-ruler-mask') ? parseFloat(cs('.docs-ruler-mask').opacity) : 0,
+                            companionBg: cs('.companion-app-switcher-container')?.backgroundColor,
+                            companionSepBg: cs('.companion-app-switcher-separator')?.backgroundColor,
                             gm3Lowest: root.getPropertyValue('--gm3-sys-color-surface-container-lowest').trim(),
                             gm3Surface: root.getPropertyValue('--gm3-sys-color-surface').trim(),
                         };
@@ -626,6 +628,14 @@ def main():
                 assert pages_uniform["rulerMaskOpacity"] == 0.0, (
                     f".docs-ruler-mask must be hidden (opacity 0), got {pages_uniform['rulerMaskOpacity']}"
                 )
+                if pages_uniform["companionBg"] is not None:
+                    assert parse_rgba(pages_uniform["companionBg"])[:3] == (19, 20, 23), (
+                        f"Pages .companion-app-switcher-container expected #131417, got {pages_uniform['companionBg']}"
+                    )
+                if pages_uniform["companionSepBg"] is not None:
+                    assert parse_rgba(pages_uniform["companionSepBg"])[3] == 0.0, (
+                        f".companion-app-switcher-separator must stay transparent, got {pages_uniform['companionSepBg']}"
+                    )
                 assert pages_uniform["gm3Lowest"] == pages_uniform["gm3Surface"], (
                     f"GM3 surface-container-lowest must match surface, got {pages_uniform}"
                 )
@@ -647,10 +657,13 @@ def main():
                             sidebarBg: bg('.left-sidebar-container'),
                             rulerBg: bg('.docs-ruler-background'),
                             rulerFaceBg: bg('.docs-ruler-face'),
+                            companionBg: bg('.companion-app-switcher-container'),
                         };
                     }"""
                 )
                 for key, val in pageless_uniform.items():
+                    if val is None:
+                        continue
                     assert parse_rgba(val)[:3] == (30, 31, 34), (
                         f"Pageless {key} expected uniform #1e1f22, got {val}"
                     )
