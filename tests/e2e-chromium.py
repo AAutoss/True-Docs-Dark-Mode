@@ -257,6 +257,7 @@ def main():
                         const pill = getComputedStyle(document.querySelector('.docs-omnibox-autocomplete'));
                         const omniInput = getComputedStyle(document.querySelector('input.docs-omnibox-input'));
                         const zoomInput = getComputedStyle(document.querySelector('#zoomSelect input'));
+                        const fontSizeInput = getComputedStyle(document.querySelector('#fontSizeSelect input'));
                         const mode = getComputedStyle(document.querySelector('#docs-toolbar-mode-switcher'));
                         return {
                             omniWrapBg: omniWrap.backgroundColor,
@@ -274,6 +275,8 @@ def main():
                             zoomInputBg: zoomInput.backgroundColor,
                             zoomInputBorderW: parseFloat(zoomInput.borderTopWidth),
                             zoomInputBorderColor: zoomInput.borderTopColor,
+                            fontSizeInputBg: fontSizeInput.backgroundColor,
+                            modeBg: mode.backgroundColor,
                             modeRadius: parseFloat(mode.borderTopLeftRadius),
                             modeBorderW: parseFloat(mode.borderTopWidth),
                             modeShadow: mode.boxShadow,
@@ -296,10 +299,13 @@ def main():
                     f".docs-omnibox-autocomplete must be a pill (>=16px), got {toolbar_polish['pillRadius']}"
                 )
                 assert toolbar_polish["pillBorderW"] == 0.0, (
-                    f".docs-omnibox-autocomplete must have 0px border (use inset box-shadow), got {toolbar_polish['pillBorderW']}"
+                    f".docs-omnibox-autocomplete must have 0px border, got {toolbar_polish['pillBorderW']}"
                 )
-                assert "inset" in toolbar_polish["pillShadow"], (
-                    f".docs-omnibox-autocomplete must use inset box-shadow, got {toolbar_polish['pillShadow']}"
+                assert parse_rgba(toolbar_polish["pillBg"])[:3] == (30, 31, 34), (
+                    f".docs-omnibox-autocomplete expected --gddm-bg-page #1e1f22, got {toolbar_polish['pillBg']}"
+                )
+                assert toolbar_polish["pillShadow"] == "none", (
+                    f".docs-omnibox-autocomplete must have no idle border ring, got {toolbar_polish['pillShadow']}"
                 )
                 assert parse_rgba(toolbar_polish["omniInputBg"])[3] == 0.0, (
                     f"input.docs-omnibox-input must be transparent, got {toolbar_polish['omniInputBg']}"
@@ -315,14 +321,20 @@ def main():
                     toolbar_polish["zoomInputBorderW"] == 0.0
                     or parse_rgba(toolbar_polish["zoomInputBorderColor"])[3] == 0.0
                 ), f"#zoomSelect input must have no visible border, got {toolbar_polish}"
+                assert parse_rgba(toolbar_polish["fontSizeInputBg"])[3] == 0.0, (
+                    f"#fontSizeSelect input must stay transparent when unfocused, got {toolbar_polish['fontSizeInputBg']}"
+                )
+                assert parse_rgba(toolbar_polish["modeBg"])[3] == 0.0, (
+                    f"#docs-toolbar-mode-switcher must blend uniformly with toolbar when idle, got {toolbar_polish['modeBg']}"
+                )
                 assert toolbar_polish["modeRadius"] >= 16.0, (
                     f"#docs-toolbar-mode-switcher must be a pill (>=16px), got {toolbar_polish['modeRadius']}"
                 )
                 assert toolbar_polish["modeBorderW"] == 0.0, (
                     f"#docs-toolbar-mode-switcher must have 0px border, got {toolbar_polish['modeBorderW']}"
                 )
-                assert "inset" in toolbar_polish["modeShadow"], (
-                    f"#docs-toolbar-mode-switcher must use inset box-shadow, got {toolbar_polish['modeShadow']}"
+                assert toolbar_polish["modeShadow"] == "none", (
+                    f"#docs-toolbar-mode-switcher must have no idle shadow/border, got {toolbar_polish['modeShadow']}"
                 )
 
                 # Assert transparent #docs-branding-container (no 64x64 occlusion wall), native title label/focus behavior, & non-identity opacity(0.99) ClearType AA
@@ -369,8 +381,8 @@ def main():
                     assert parse_rgba(chrome_typo[k])[3] == 0.0, (
                         f"Header layer {k} must be transparent (no 64x64 occlusion wall), got {chrome_typo[k]}"
                     )
-                assert parse_rgba(chrome_typo["buttonsBg"])[:3] == (30, 31, 34), (
-                    f".docs-titlebar-buttons expected #1e1f22, got {chrome_typo['buttonsBg']}"
+                assert parse_rgba(chrome_typo["buttonsBg"])[:3] == (19, 20, 23), (
+                    f".docs-titlebar-buttons expected uniform workspace #131417 in Pages mode, got {chrome_typo['buttonsBg']}"
                 )
                 assert "opacity(0.99)" in chrome_typo["widgetFilter"] and abs(chrome_typo["widgetOpacity"] - 0.99) < 0.01, (
                     f"#docs-title-widget ClearType suppression invalid: {chrome_typo}"
@@ -430,7 +442,7 @@ def main():
                     (hrows[fy][x * hbpp], hrows[fy][x * hbpp + 1], hrows[fy][x * hbpp + 2])
                     for x in range(55, 63)
                 ]
-                assert any(rgb != (30, 31, 34) for rgb in overlap_file), (
+                assert any(rgb != (19, 20, 23) for rgb in overlap_file), (
                     f"#docs-branding-container occluded #docs-file-menu hover at x=55..62: {overlap_file}"
                 )
 
@@ -445,7 +457,7 @@ def main():
                     for y in range(max(0, ty_top), min(len(hrows2), ty_top + 3))
                     for x in range(55, 63)
                 ]
-                assert any(rgb != (30, 31, 34) for rgb in overlap_title), (
+                assert any(rgb != (19, 20, 23) for rgb in overlap_title), (
                     f"#docs-branding-container occluded title hover border at x=55..62: {overlap_title}"
                 )
                 page.mouse.move(0, 0)
@@ -580,15 +592,103 @@ def main():
                     assert r < 75 and g < 75 and b < 75, f"{name} too bright: {dark_pixels[name]}"
                     assert chroma <= 12, f"{name} has blue cast (chroma={chroma}): {dark_pixels[name]}"
 
+                # Assert uniform Pages mode surfaces (chrome, ruler, sidebar match workspace #131417; ruler face inner/mask transparent; GM3 lowest surface matches page)
+                pages_uniform = page.evaluate(
+                    """() => {
+                        const cs = (s) => {
+                            const el = document.querySelector(s);
+                            return el ? getComputedStyle(el) : null;
+                        };
+                        const root = getComputedStyle(document.documentElement);
+                        return {
+                            chromeBg: cs('#docs-chrome')?.backgroundColor,
+                            rulerBg: cs('.docs-ruler-background')?.backgroundColor,
+                            rulerFaceBg: cs('.docs-ruler-face')?.backgroundColor,
+                            rulerInnerBg: cs('.docs-ruler-face-inner')?.backgroundColor,
+                            rulerMaskOpacity: cs('.docs-ruler-mask') ? parseFloat(cs('.docs-ruler-mask').opacity) : 0,
+                            companionBg: cs('.companion-app-switcher-container')?.backgroundColor,
+                            companionSepBg: cs('.companion-app-switcher-separator')?.backgroundColor,
+                            gm3Lowest: root.getPropertyValue('--gm3-sys-color-surface-container-lowest').trim(),
+                            gm3Surface: root.getPropertyValue('--gm3-sys-color-surface').trim(),
+                        };
+                    }"""
+                )
+                assert parse_rgba(pages_uniform["chromeBg"])[:3] == (19, 20, 23), (
+                    f"Pages #docs-chrome expected #131417, got {pages_uniform['chromeBg']}"
+                )
+                assert parse_rgba(pages_uniform["rulerBg"])[:3] == (19, 20, 23), (
+                    f"Pages .docs-ruler-background expected #131417, got {pages_uniform['rulerBg']}"
+                )
+                assert parse_rgba(pages_uniform["rulerFaceBg"])[:3] == (19, 20, 23), (
+                    f"Pages .docs-ruler-face expected #131417, got {pages_uniform['rulerFaceBg']}"
+                )
+                assert parse_rgba(pages_uniform["rulerInnerBg"])[3] == 0.0, (
+                    f".docs-ruler-face-inner must stay transparent, got {pages_uniform['rulerInnerBg']}"
+                )
+                assert pages_uniform["rulerMaskOpacity"] == 0.0, (
+                    f".docs-ruler-mask must be hidden (opacity 0), got {pages_uniform['rulerMaskOpacity']}"
+                )
+                if pages_uniform["companionBg"] is not None:
+                    assert parse_rgba(pages_uniform["companionBg"])[:3] == (19, 20, 23), (
+                        f"Pages .companion-app-switcher-container expected #131417, got {pages_uniform['companionBg']}"
+                    )
+                if pages_uniform["companionSepBg"] is not None:
+                    assert parse_rgba(pages_uniform["companionSepBg"])[3] == 0.0, (
+                        f".companion-app-switcher-separator must stay transparent, got {pages_uniform['companionSepBg']}"
+                    )
+                assert pages_uniform["gm3Lowest"] == pages_uniform["gm3Surface"], (
+                    f"GM3 surface-container-lowest must match surface, got {pages_uniform}"
+                )
+
                 page.screenshot(path=str(SCREENSHOT_DIR / "01-dark-pages.png"))
 
-                # 4. Pageless mode check
+                # 4. Pageless mode check (chrome, ruler, sidebar, and editor must all be uniform #1e1f22)
                 page.click("#toggle-mode")
                 page.wait_for_timeout(150)
-                pageless_bg = parse_rgba(
-                    page.evaluate("() => getComputedStyle(document.querySelector('.kix-appview-editor')).backgroundColor")
+                pageless_uniform = page.evaluate(
+                    """() => {
+                        const bg = (s) => {
+                            const el = document.querySelector(s);
+                            return el ? getComputedStyle(el).backgroundColor : null;
+                        };
+                        return {
+                            editorBg: bg('.kix-appview-editor'),
+                            chromeBg: bg('#docs-chrome'),
+                            sidebarBg: bg('.left-sidebar-container'),
+                            rulerBg: bg('.docs-ruler-background'),
+                            rulerFaceBg: bg('.docs-ruler-face'),
+                            companionBg: bg('.companion-app-switcher-container'),
+                        };
+                    }"""
                 )
-                assert pageless_bg[:3] == (30, 31, 34), f"Pageless editor bg expected #1e1f22, got {pageless_bg}"
+                for key, val in pageless_uniform.items():
+                    if val is None:
+                        continue
+                    assert parse_rgba(val)[:3] == (30, 31, 34), (
+                        f"Pageless {key} expected uniform #1e1f22, got {val}"
+                    )
+                # Also verify live Google Docs Pageless pattern (.kix-pageless-mode without body.docs-body-pageless)
+                page.evaluate("() => document.body.classList.remove('docs-body-pageless')")
+                page.wait_for_timeout(50)
+                pageless_has = page.evaluate(
+                    """() => {
+                        const bg = (s) => {
+                            const el = document.querySelector(s);
+                            return el ? getComputedStyle(el).backgroundColor : null;
+                        };
+                        return {
+                            chromeBg: bg('#docs-chrome'),
+                            sidebarBg: bg('.left-sidebar-container'),
+                            rulerBg: bg('.docs-ruler-background'),
+                            rulerFaceBg: bg('.docs-ruler-face'),
+                        };
+                    }"""
+                )
+                for key, val in pageless_has.items():
+                    assert parse_rgba(val)[:3] == (30, 31, 34), (
+                        f"Live-Docs :has(.kix-pageless-mode) {key} expected #1e1f22, got {val}"
+                    )
+                page.evaluate("() => document.body.classList.add('docs-body-pageless')")
                 page.screenshot(path=str(SCREENSHOT_DIR / "02-dark-pageless.png"))
 
                 # Back to Pages + Portals & Dialogs ON
