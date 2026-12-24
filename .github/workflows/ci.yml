@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   verify-and-package:
     runs-on: ubuntu-latest
@@ -36,3 +40,41 @@ jobs:
         with:
           name: chrome-web-store-zip
           path: dist/true-docs-dark-mode-v*.zip
+
+  e2e-chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build unpacked extension
+        run: node scripts/package.mjs
+
+      - name: Install Playwright and Chromium
+        run: |
+          python -m pip install --upgrade pip playwright
+          python -m playwright install --with-deps chromium
+
+      - name: Run real-Chromium E2E verification
+        run: python tests/e2e-chromium.py
+
+      - name: Upload E2E screenshots on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failure-screenshots
+          path: dist/e2e-screenshots/
+          if-no-files-found: ignore
