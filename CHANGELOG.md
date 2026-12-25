@@ -4,6 +4,13 @@ All notable changes to **True Docs Dark Mode** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-25
+
+### Fixed
+- **Light Mode Surface Uniformity**: Unified dark backgrounds across the top header, rulers, left sidebar, right companion rail, and document editor in both Pageless and Pages modes, removed idle fills/borders from the Editing switcher, font size input, Last edit / Show all comments titlebar buttons, companion separator, and bottom-right collapse button, and aligned GM3 `surface-container-lowest` with the page surface.
+- **Right Sidebar Add-ons Icon**: Made "Get Add-ons" `+` matching case-insensitive so it stays visible in dark mode.
+- **Transform & Gemini UI Icons**: Stopped double-inverting 2026 GM3 vector icons (`.materialdesignWizIconSvgsSvgIcon` and `.docs-icon-masked-image`) so the toolbar Transform icon, bottom Gemini sparkle, and Gemini Submit arrow stay crisp and legible, and themed the Gemini `Tab` badge (`.appsElementsBadgeContainer`).
+
 ## [1.1.0] - 2026-11-28
 
 ### Fixed
