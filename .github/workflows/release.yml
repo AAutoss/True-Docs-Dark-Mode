@@ -61,8 +61,9 @@ jobs:
           pathlib.Path(os.environ["RUNNER_TEMP"], "release-notes.md").write_text(notes, encoding="utf-8")
           EOF
           ZIP_PATH="dist/true-docs-dark-mode-${GITHUB_REF_NAME}.zip"
+          RELEASE_TITLE="True Docs Dark Mode ${GITHUB_REF_NAME}"
           if [ -s "${NOTES_FILE}" ]; then
-            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${GITHUB_REF_NAME}" --notes-file "${NOTES_FILE}"
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${RELEASE_TITLE}" --notes-file "${NOTES_FILE}"
           else
-            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${GITHUB_REF_NAME}" --generate-notes
+            gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${RELEASE_TITLE}" --generate-notes
           fi

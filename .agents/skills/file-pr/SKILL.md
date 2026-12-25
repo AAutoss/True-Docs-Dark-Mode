@@ -15,8 +15,20 @@ Open a clean, problem-first Pull Request once local verification and `review-dif
    ```powershell
    git push -u origin <branch-name>
    ```
-4. Open the PR via `gh pr create` in a separate command. Lead with the **problem being solved**, keep the change summary concise, list how it was verified, and include `Closes #<issue>`:
+4. Open the PR via `gh pr create` in a separate command. Lead with the **problem being solved**, keep the change summary concise, list how it was verified, and include `Closes #<issue>`. On Windows PowerShell, pipe a here-string into `--body-file -` so batch wrappers never truncate multiline bodies:
    ```powershell
-   gh pr create -R AAutoss/True-Docs-Dark-Mode --base main --head <branch-name> --title "<conventional title>" --body "## Problem`n...`n`n## Summary`n- ...`n`n## Verification`n- ...`n`nCloses #<issue>"
+   $body = @'
+   ## Problem
+   ...
+
+   ## Summary
+   - ...
+
+   ## Verification
+   - ...
+
+   Closes #<issue>
+   '@
+   $body | gh pr create -R AAutoss/True-Docs-Dark-Mode --base main --head <branch-name> --title "<conventional title>" --body-file -
    ```
 5. Report the created PR URL.
