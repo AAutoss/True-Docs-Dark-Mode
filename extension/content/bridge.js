@@ -2,12 +2,20 @@
 'use strict';
 const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']);
 const DEF_SC=Object.freeze({alt:true,shift:true,ctrl:false,meta:false,code:'KeyD',key:'d'});
-let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null;
+let sc=DEF_SC,lastRef=0,lastStAt=0,paintRaf=0,cachedFrame=null,spMap=null;
 const handled=new WeakSet(),attached=new WeakSet();
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
+function flushPaint(r){
+  if(!r)return;
+  try{void r.offsetHeight;}catch(_e){}
+  if(typeof requestAnimationFrame==='function'){
+    if(paintRaf&&typeof cancelAnimationFrame==='function')try{cancelAnimationFrame(paintRaf);}catch(_e){}
+    try{paintRaf=requestAnimationFrame(()=>{paintRaf=0;try{void r.offsetHeight;}catch(_e){}});}catch(_e){paintRaf=0;}
+  }
+}
 function applyDom(on,pre){
   const r=document.documentElement;
-  if(r){r.dataset.gddmEnabled=on?'1':'0';r.dataset.gddmPreset=normPre(pre);}
+  if(r){r.dataset.gddmEnabled=on?'1':'0';r.dataset.gddmPreset=normPre(pre);flushPaint(r);}
 }
 function getSp(){
   if(spMap)return spMap;
@@ -51,7 +59,22 @@ if(typeof chrome==='undefined'||!chrome.storage||!chrome.storage.local)return;
 const rt=chrome.runtime,st=chrome.storage.local;
 function fallback(){try{st.get({enabled:DEF_ON},it=>{if(!rt||!rt.lastError)st.set({enabled:!Boolean(it&&it.enabled)});});}catch(_e){}}
 function trigger(){
-  if(rt&&typeof rt.sendMessage==='function'){try{rt.sendMessage({type:'gddm:toggle-shortcut'},()=>{if(rt&&rt.lastError)fallback();});return;}catch(_e){}}
+  const r=document.documentElement;
+  if(r&&Date.now()-lastStAt>=120){
+    const cur=r.dataset.gddmEnabled;
+    if(cur==='0'||cur==='1'){r.dataset.gddmEnabled=cur==='1'?'0':'1';flushPaint(r);}
+  }
+  if(rt&&typeof rt.sendMessage==='function'){
+    try{
+      rt.sendMessage({type:'gddm:toggle-shortcut'},res=>{
+        if(rt&&rt.lastError){fallback();return;}
+        if(res&&res.ok&&res.toggled===false){
+          st.get({enabled:DEF_ON,preset:DEF_PRE},it=>{if(!rt||!rt.lastError)applyDom(Boolean(it&&it.enabled),it&&it.preset);});
+        }
+      });
+      return;
+    }catch(_e){}
+  }
   fallback();
 }
 function refresh(){
@@ -94,8 +117,10 @@ chrome.storage.onChanged.addListener((ch,area)=>{
   if(area!=='local')return;
   const r=document.documentElement;
   if(!r)return;
-  if(ch.enabled)r.dataset.gddmEnabled=Boolean(ch.enabled.newValue)?'1':'0';
-  if(ch.preset)r.dataset.gddmPreset=normPre(ch.preset.newValue);
+  let dirty=false;
+  if(ch.enabled){lastStAt=Date.now();r.dataset.gddmEnabled=Boolean(ch.enabled.newValue)?'1':'0';dirty=true;}
+  if(ch.preset){r.dataset.gddmPreset=normPre(ch.preset.newValue);dirty=true;}
+  if(dirty)flushPaint(r);
 });
 if(typeof window!=='undefined'){
   attach(window);

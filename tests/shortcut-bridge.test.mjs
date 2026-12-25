@@ -521,4 +521,22 @@ describe('shortcut-bridge: Cross-Browser Keyboard Shortcut & Deduplication', () 
     await h.flushMicrotasks();
     assert.equal(h.badgeHistory.length, badgeCountAfterToggle, 'Redundant enabled value must skip setBadgeText');
   });
+
+  it('optimistically flips data-gddm-enabled on shortcut before async SW reply and reconciles on dedupe', async () => {
+    const h = createExtensionHarness({
+      initialStorage: { enabled: true, preset: 'charcoal' },
+      configuredShortcut: 'Alt+Shift+D',
+    });
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '1');
+
+    // Advance past 120ms so optimistic flip is active
+    h.advanceTime(250);
+    h.winTarget.dispatchEvent(h.createKeyEvent({ altKey: true, shiftKey: true, code: 'KeyD', key: 'D' }));
+    // Before awaiting microtasks/storage round-trip, DOM dataset already flipped
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0');
+    await h.flushMicrotasks();
+    assert.equal(h.store.enabled, false);
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0');
+  });
 });

@@ -1622,4 +1622,34 @@ describe('canvas-engine: Clipped clearRect, Direct Refs, reset() & Sync Replay',
     assert.equal(strokes[1].shadowBlur, 0, 'Replay must reset shadowBlur back to 0 for default ops');
     assert.deepEqual([...strokes[1].lineDash], [], 'Replay must reset lineDash back to [] for solid ops');
   });
+
+  it('kicks compositor opacity on replayed canvases and restores exact scrollTop on fallback nudge', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    canvas.style = { opacity: '' };
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Compositor kick test', 10, 20);
+
+    env.documentElement.dataset.gddmEnabled = '0';
+    assert.equal(canvas.style.opacity, '0.999', 'Replayed connected canvas should receive 1-frame compositor kick');
+    env.flushRAF();
+    assert.equal(canvas.style.opacity, '', 'Compositor opacity kick must clear cleanly on next animation frame');
+
+    // Overflow fallback should nudge scrollTop by 1px and restore exact original position on next frame
+    env.editorNode.scrollTop = 120;
+    ctx.clearRect(0, 0, 800, 1000);
+    for (let i = 0; i < 4050; i++) ctx.fillText('x', 1, 1);
+    env.documentElement.dataset.gddmEnabled = '1';
+    assert.equal(env.editorNode.scrollTop, 119, 'Fallback nudge should shift scrollTop by 1px to wake Kix');
+    env.flushRAF();
+    assert.equal(env.editorNode.scrollTop, 120, 'Fallback nudge must restore exact scrollTop on next animation frame');
+    assert.equal(env.editorNode.style.paddingRight, '', 'Fallback nudge must never mutate paddingRight');
+  });
 });

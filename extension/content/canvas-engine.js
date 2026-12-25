@@ -666,24 +666,90 @@ function installCanvasEngine(env) {
     }
   }
 
+  let kickRaf = 0, kickedEls = [], nudgeRaf = 0, nudgeOrigin = null;
+
+  function resetKickedEls() {
+    for (let i = 0; i < kickedEls.length; i++) {
+      try { if (kickedEls[i] && kickedEls[i].style) kickedEls[i].style.opacity = ''; } catch (_) {}
+    }
+    kickedEls.length = 0;
+  }
+
+  function kickCompositor(els) {
+    if (!els || !els.length) return;
+    const caf = win && typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame.bind(win) : null;
+    const raf = win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null;
+    if (kickRaf && caf) { try { caf(kickRaf); } catch (_) {} kickRaf = 0; }
+    resetKickedEls();
+    for (let i = 0; i < els.length; i++) {
+      const el = els[i];
+      if (!el || !el.style || el.style.opacity) continue;
+      try { el.style.opacity = '0.999'; kickedEls.push(el); } catch (_) {}
+    }
+    if (!kickedEls.length) return;
+    if (raf) {
+      try { kickRaf = raf(() => { kickRaf = 0; resetKickedEls(); }); } catch (_) { resetKickedEls(); }
+    } else resetKickedEls();
+  }
+
   function triggerFallbackNudge() {
     try {
       const Evt = (win && win.Event) || (typeof Event !== 'undefined' ? Event : null);
       if (!Evt) return;
       if (win && typeof win.dispatchEvent === 'function') win.dispatchEvent(new Evt('resize'));
       const ed = doc && typeof doc.querySelector === 'function' ? doc.querySelector('.kix-appview-editor') : null;
-      if (ed && typeof ed.dispatchEvent === 'function') ed.dispatchEvent(new Evt('scroll'));
+      if (!ed) return;
+      if (typeof ed.scrollTop === 'number') {
+        const raf = win && typeof win.requestAnimationFrame === 'function' ? win.requestAnimationFrame.bind(win) : null;
+        const caf = win && typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame.bind(win) : null;
+        if (nudgeOrigin === null) nudgeOrigin = ed.scrollTop;
+        const origTop = nudgeOrigin;
+        ed.scrollTop = origTop > 0 ? origTop - 1 : origTop + 1;
+        if (typeof ed.dispatchEvent === 'function') ed.dispatchEvent(new Evt('scroll'));
+        if (nudgeRaf && caf) { try { caf(nudgeRaf); } catch (_) {} nudgeRaf = 0; }
+        if (raf) {
+          try {
+            nudgeRaf = raf(() => {
+              nudgeRaf = 0;
+              if (nudgeOrigin !== null) {
+                const restoreTop = nudgeOrigin;
+                nudgeOrigin = null;
+                try { ed.scrollTop = restoreTop; } catch (_) {}
+              }
+            });
+          } catch (_) { ed.scrollTop = origTop; nudgeOrigin = null; }
+        } else { ed.scrollTop = origTop; nudgeOrigin = null; }
+      } else if (typeof ed.dispatchEvent === 'function') {
+        ed.dispatchEvent(new Evt('scroll'));
+      }
     } catch (_) {}
   }
 
   function replayAllActiveTiles() {
     pruneActiveTiles();
     let fb = false;
+    const seen = new Set(), kickList = [];
     for (const ref of activeTiles) {
       const c = ref.deref();
       if (!c || !isDetachedPermittedTile(c, tileLogs.get(c))) { activeTiles.delete(ref); continue; }
-      if (!replayTile(c)) fb = true;
+      seen.add(c);
+      if (replayTile(c)) { if (c.isConnected) kickList.push(c); }
+      else fb = true;
     }
+    if (doc && typeof doc.querySelectorAll === 'function') {
+      try {
+        const domTiles = doc.querySelectorAll('canvas.kix-canvas-tile-content');
+        for (let i = 0; i < domTiles.length; i++) {
+          const c = domTiles[i];
+          if (!c || seen.has(c)) continue;
+          if (replayTile(c)) kickList.push(c);
+          else fb = true;
+        }
+        const pages = doc.querySelectorAll('.kix-page-paginated');
+        for (let i = 0; i < pages.length; i++) if (pages[i]) kickList.push(pages[i]);
+      } catch (_) {}
+    }
+    kickCompositor(kickList);
     if (fb) triggerFallbackNudge();
   }
 
@@ -724,6 +790,11 @@ function installCanvasEngine(env) {
   function destroy() {
     if (CanvasCtx2D) activeInstances.delete(CanvasCtx2D.prototype);
     if (observer) { observer.disconnect(); observer = null; }
+    const caf = win && typeof win.cancelAnimationFrame === 'function' ? win.cancelAnimationFrame.bind(win) : null;
+    if (kickRaf && caf) { try { caf(kickRaf); } catch (_) {} kickRaf = 0; }
+    resetKickedEls();
+    if (nudgeRaf && caf) { try { caf(nudgeRaf); } catch (_) {} nudgeRaf = 0; }
+    nudgeOrigin = null;
     if (doc && typeof doc.removeEventListener === 'function') doc.removeEventListener('DOMContentLoaded', handleDomReady);
     if (win && typeof win.removeEventListener === 'function') { win.removeEventListener('beforeprint', onBeforePrint); win.removeEventListener('afterprint', onAfterPrint); }
     if (printMql) {
