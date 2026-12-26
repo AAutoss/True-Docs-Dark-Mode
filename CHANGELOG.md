@@ -4,6 +4,13 @@ All notable changes to **True Docs Dark Mode** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-26
+
+### Added
+- **Auto System Theme Sync**: Added a 3-way **Appearance Mode** (`On` / `Auto` / `Off`) control in the popup and live `prefers-color-scheme` tracking in `bridge.js` (with an `AUTO` toolbar badge in `service-worker.js`) so Google Docs follows your OS light and dark theme automatically.
+- **OLED Black Preset**: Added a 4th surface theme preset (**OLED**, `#000000` workspace and page surfaces with `#eef0f4` primary text) alongside Charcoal, Slate, and Midnight.
+- **Chrome Web Store Publishing Kit**: Added `docs/CHROME_WEB_STORE.md`, `scripts/generate-store-assets.py`, and metadata-stripped 24-bit RGB store assets (`1280x800` screenshots, `440x280` small promo, `1400x560` marquee promo), and synced `README.md` and `PRIVACY.md`.
+
 ## [1.1.1] - 2026-12-25
 
 ### Fixed
