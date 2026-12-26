@@ -6,7 +6,8 @@
   const PRESETS = Object.freeze({
     charcoal: Object.freeze({ workspace: '#131417', page: '#1e1f22', elevated: '#25272c', popup: '#2b2d33', hover: '#32353d', border: '#3a3e47', primaryText: '#e6e8ec', secondaryText: '#9aa0a6', accent: '#8ab4f8' }),
     slate: Object.freeze({ workspace: '#0f141b', page: '#181e27', elevated: '#1f2733', popup: '#26303f', hover: '#2d394b', border: '#364459', primaryText: '#e4eaf2', secondaryText: '#96a3b6', accent: '#7cb3ff' }),
-    midnight: Object.freeze({ workspace: '#0a0b0d', page: '#131418', elevated: '#1b1d23', popup: '#22252d', hover: '#2a2e38', border: '#323744', primaryText: '#eceef2', secondaryText: '#989ea8', accent: '#8ab4f8' })
+    midnight: Object.freeze({ workspace: '#0a0b0d', page: '#131418', elevated: '#1b1d23', popup: '#22252d', hover: '#2a2e38', border: '#323744', primaryText: '#eceef2', secondaryText: '#989ea8', accent: '#8ab4f8' }),
+    oled: Object.freeze({ workspace: '#000000', page: '#000000', elevated: '#101114', popup: '#181a1f', hover: '#23262e', border: '#262933', primaryText: '#eef0f4', secondaryText: '#989ea8', accent: '#8ab4f8' })
   });
 
   // All 148 standard W3C CSS named colors packed for lazy zero-startup-heap parsing (+ transparent)

@@ -50,6 +50,14 @@ background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary);
 --gm3-sys-color-primary-container:#253752;--gm3-sys-color-on-secondary:#13151a;--gm3-sys-color-outline:#525a6c;
 }
 
+&[data-gddm-preset="oled"]{
+--gddm-bg-workspace:#000000;--gddm-bg-page:#000000;--gddm-bg-elevated:#101114;
+--gddm-bg-popup:#181a1f;--gddm-bg-hover:#23262e;--gddm-border:#262933;
+--gddm-text-primary:#eef0f4;--gddm-text-secondary:#989ea8;--gddm-accent:#8ab4f8;
+--gm3-sys-color-on-surface-rgb:238,240,244;--gm3-sys-color-on-surface-variant-rgb:152,158,168;
+--gm3-sys-color-primary-container:#1e304a;--gm3-sys-color-on-secondary:#000000;--gm3-sys-color-outline:#454b59;
+}
+
 /* 1. Canvas & Editor */
 body,.kix-appview-editor,.kix-appview-editor-container,#docs-editor,#docs-editor-container{background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary)}
 .kix-page-paginated,.kix-page,.kix-page-content-wrapper{background:var(--gddm-bg-page)!important}

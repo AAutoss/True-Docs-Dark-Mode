@@ -14,7 +14,7 @@ const {
   clearCache,
 } = colorEngine;
 
-const PRESET_NAMES = ['charcoal', 'slate', 'midnight'];
+const PRESET_NAMES = ['charcoal', 'slate', 'midnight', 'oled'];
 
 /**
  * Independent WCAG 2.1 sRGB channel linearization and relative luminance.
@@ -94,6 +94,11 @@ describe('color-engine: API & Preset Contract', () => {
     assert.equal(PRESETS.midnight.page.toLowerCase(), '#131418');
     assert.equal(PRESETS.midnight.primaryText.toLowerCase(), '#eceef2');
     assert.equal(PRESETS.midnight.accent.toLowerCase(), '#8ab4f8');
+
+    assert.equal(PRESETS.oled.workspace.toLowerCase(), '#000000');
+    assert.equal(PRESETS.oled.page.toLowerCase(), '#000000');
+    assert.equal(PRESETS.oled.primaryText.toLowerCase(), '#eef0f4');
+    assert.equal(PRESETS.oled.accent.toLowerCase(), '#8ab4f8');
   });
 });
 

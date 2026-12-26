@@ -168,7 +168,7 @@ def main():
                 # 2. Verify real extension popup UI + chrome.storage.local
                 popup_errors = []
                 popup = context.new_page()
-                popup.set_viewport_size({"width": 320, "height": 460})
+                popup.set_viewport_size({"width": 320, "height": 520})
                 popup.on("pageerror", lambda e: popup_errors.append(str(e)))
                 popup.on(
                     "console",
@@ -200,6 +200,13 @@ def main():
                     "() => new Promise(r => chrome.storage.local.get(null, r))"
                 )
                 assert stored["preset"] == "midnight"
+
+                popup.click('.preset-card[data-preset="oled"]')
+                popup.wait_for_timeout(150)
+                stored = popup.evaluate(
+                    "() => new Promise(r => chrome.storage.local.get(null, r))"
+                )
+                assert stored["preset"] == "oled"
 
                 popup.click('.preset-card[data-preset="charcoal"]')
                 popup.wait_for_timeout(150)
