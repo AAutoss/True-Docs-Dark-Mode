@@ -1,6 +1,6 @@
 'use strict';
 (function(){
-const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']),MODES=new Set(['on','auto','off']);
+const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']);
 const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.querySelector('.shortcut'),modeBtns=Array.from(document.querySelectorAll('.mode-btn[data-mode]')),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local;
 const mql=typeof window!=='undefined'&&typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
 const sysDark=()=>Boolean(mql&&mql.matches);

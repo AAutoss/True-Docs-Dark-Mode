@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']),MODES=new Set(['on','auto','off']);
+const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']);
 const DEF_SC=Object.freeze({alt:true,shift:true,ctrl:false,meta:false,code:'KeyD',key:'d'});
 let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null,curMode='on',curOn=DEF_ON,curPre=DEF_PRE,sysMql=null;
 const handled=new WeakSet(),attached=new WeakSet();

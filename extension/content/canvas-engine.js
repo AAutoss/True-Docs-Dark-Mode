@@ -3,7 +3,7 @@
 
 const CE_SYM = Symbol.for('gddm.colorEngine.v1');
 const VALID_ENABLED = new Set(['0', '1']);
-const VALID_PRESETS = new Set(['charcoal', 'slate', 'midnight']);
+const VALID_PRESETS = new Set(['charcoal', 'slate', 'midnight', 'oled']);
 const MAX_ACTIVE_TILES = 48;
 const MAX_SHADOW_ROOTS = 32;
 const MAX_OPS_PER_TILE = 4000;

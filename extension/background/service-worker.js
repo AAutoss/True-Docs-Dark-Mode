@@ -1,5 +1,5 @@
 'use strict';
-const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']),MODES=new Set(['on','auto','off']),CMD='toggle-dark-mode',DEDUPE_MS=120;
+const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']),CMD='toggle-dark-mode',DEDUPE_MS=120;
 let lastAt=0,lastSrc='',cachedOn=null,cachedMode=null,lastBadge=null,queue=Promise.resolve();
 const rt=chrome.runtime,st=chrome.storage.local,act=chrome.action,cmds=chrome.commands;
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
