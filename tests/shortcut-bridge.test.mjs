@@ -14,8 +14,11 @@ function createExtensionHarness({
   initialStorage = { enabled: true, preset: 'charcoal' },
   configuredShortcut = '',
   startTimeMs = 10_000,
+  systemDark = false,
 } = {}) {
   let nowMs = startTimeMs;
+  let isSystemDark = Boolean(systemDark);
+  const mqlListeners = new Set();
   const store = { ...initialStorage };
   const storageListeners = new Set();
   const commandListeners = new Set();
@@ -194,6 +197,20 @@ function createExtensionHarness({
     addEventListener: winTarget.addEventListener,
     removeEventListener: winTarget.removeEventListener,
     dispatchEvent: winTarget.dispatchEvent,
+    matchMedia(query) {
+      return {
+        media: query,
+        get matches() {
+          return query.includes('dark') ? isSystemDark : false;
+        },
+        addEventListener(type, fn) {
+          if (type === 'change') mqlListeners.add(fn);
+        },
+        removeEventListener(type, fn) {
+          if (type === 'change') mqlListeners.delete(fn);
+        },
+      };
+    },
     console,
   };
   const bridgeContext = vm.createContext(bridgeSandbox);
@@ -271,6 +288,12 @@ function createExtensionHarness({
     flushMicrotasks,
     advanceTime(ms) {
       nowMs += ms;
+    },
+    setSystemDark(next) {
+      isSystemDark = Boolean(next);
+      for (const fn of [...mqlListeners]) {
+        fn({ matches: isSystemDark });
+      }
     },
     setConfiguredShortcut(next) {
       currentShortcut = next;
@@ -520,5 +543,48 @@ describe('shortcut-bridge: Cross-Browser Keyboard Shortcut & Deduplication', () 
     await h.chromeBridge.storage.local.set({ enabled: h.store.enabled });
     await h.flushMicrotasks();
     assert.equal(h.badgeHistory.length, badgeCountAfterToggle, 'Redundant enabled value must skip setBadgeText');
+  });
+
+  it('follows OS prefers-color-scheme live in auto mode, sets AUTO badge, and exits auto on manual shortcut', async () => {
+    const h = createExtensionHarness({
+      initialStorage: { enabled: false, mode: 'auto', preset: 'charcoal' },
+      configuredShortcut: 'Alt+Shift+D',
+      systemDark: false,
+    });
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Auto mode in light OS starts light');
+
+    // OS switches to dark -> DOM updates immediately without storage write
+    h.setSystemDark(true);
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '1', 'Auto mode flips to dark when OS turns dark');
+
+    // OS switches back to light -> DOM updates immediately
+    h.setSystemDark(false);
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Auto mode flips to light when OS turns light');
+
+    // Setting mode: 'auto' via storage triggers AUTO badge in service worker
+    await h.chromeBridge.storage.local.set({ mode: 'auto', enabled: false });
+    await h.flushMicrotasks();
+    const lastBadge = [...h.badgeHistory].reverse().find((b) => b.fn === 'setBadgeText');
+    assert.equal(lastBadge && lastBadge.text, 'AUTO', 'Service worker must show AUTO badge in auto mode');
+
+    // Manual shortcut after OS turns dark must toggle OFF (not no-op to ON)
+    h.setSystemDark(true);
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '1');
+    h.advanceTime(250);
+    h.winTarget.dispatchEvent(h.createKeyEvent({ altKey: true, shiftKey: true, code: 'KeyD', key: 'D' }));
+    await h.flushMicrotasks();
+    assert.equal(h.store.mode, 'off');
+    assert.equal(h.store.enabled, false);
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0');
+
+    // Switching from auto (dark) -> on with only ch.mode must clear badge (not set OFF)
+    await h.chromeBridge.storage.local.set({ mode: 'auto', enabled: true });
+    await h.flushMicrotasks();
+    await h.chromeBridge.storage.local.set({ mode: 'on' });
+    await h.flushMicrotasks();
+    const afterOnBadge = [...h.badgeHistory].reverse().find((b) => b.fn === 'setBadgeText');
+    assert.equal(afterOnBadge && afterOnBadge.text, '', 'Switching auto -> on must clear badge');
   });
 });
