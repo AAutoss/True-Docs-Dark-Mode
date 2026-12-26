@@ -1,13 +1,23 @@
 (function(){
 'use strict';
-const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']);
+const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight']),MODES=new Set(['on','auto','off']);
 const DEF_SC=Object.freeze({alt:true,shift:true,ctrl:false,meta:false,code:'KeyD',key:'d'});
-let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null;
+let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null,curMode='on',curOn=DEF_ON,curPre=DEF_PRE,sysMql=null;
 const handled=new WeakSet(),attached=new WeakSet();
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
-function applyDom(on,pre){
+const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
+function sysDark(){
+  try{if(typeof window!=='undefined'&&typeof window.matchMedia==='function')return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){}
+  return Boolean(sysMql&&sysMql.matches);
+}
+function applyDom(mode,on,pre,syncAuto){
+  curOn=Boolean(on);
+  curMode=normMode(mode,curOn);
+  curPre=normPre(pre);
+  const eff=curMode==='auto'?sysDark():(curMode==='on');
   const r=document.documentElement;
-  if(r){r.dataset.gddmEnabled=on?'1':'0';r.dataset.gddmPreset=normPre(pre);}
+  if(r){r.dataset.gddmEnabled=eff?'1':'0';r.dataset.gddmPreset=curPre;}
+  if(syncAuto&&curMode==='auto'&&eff!==curOn){curOn=eff;try{st.set({enabled:eff,mode:'auto'});}catch(_e){}}
 }
 function getSp(){
   if(spMap)return spMap;
@@ -49,9 +59,19 @@ function parseSc(raw){
 }
 if(typeof chrome==='undefined'||!chrome.storage||!chrome.storage.local)return;
 const rt=chrome.runtime,st=chrome.storage.local;
-function fallback(){try{st.get({enabled:DEF_ON},it=>{if(!rt||!rt.lastError)st.set({enabled:!Boolean(it&&it.enabled)});});}catch(_e){}}
+function fallback(){
+  try{
+    st.get({enabled:DEF_ON,mode:''},it=>{
+      if(rt&&rt.lastError)return;
+      const eff=normMode(it&&it.mode,it&&it.enabled)==='auto'?sysDark():Boolean(it&&it.enabled);
+      const next=!eff;
+      st.set({enabled:next,mode:next?'on':'off'});
+    });
+  }catch(_e){}
+}
 function trigger(){
-  if(rt&&typeof rt.sendMessage==='function'){try{rt.sendMessage({type:'gddm:toggle-shortcut'},()=>{if(rt&&rt.lastError)fallback();});return;}catch(_e){}}
+  const eff=curMode==='auto'?sysDark():(curMode==='on');
+  if(rt&&typeof rt.sendMessage==='function'){try{rt.sendMessage({type:'gddm:toggle-shortcut',effectiveOn:eff},()=>{if(rt&&rt.lastError)fallback();});return;}catch(_e){}}
   fallback();
 }
 function refresh(){
@@ -86,28 +106,39 @@ function attachFrames(){
     }
   }catch(_e){}
 }
-st.get({enabled:DEF_ON,preset:DEF_PRE},it=>{
-  if(rt&&rt.lastError){applyDom(DEF_ON,DEF_PRE);return;}
-  applyDom(Boolean(it.enabled),it.preset);
+function onSysChange(){
+  if(curMode==='auto')applyDom('auto',curOn,curPre,true);
+}
+if(typeof window!=='undefined'&&typeof window.matchMedia==='function'){
+  try{
+    sysMql=window.matchMedia('(prefers-color-scheme: dark)');
+    if(sysMql&&typeof sysMql.addEventListener==='function')sysMql.addEventListener('change',onSysChange);
+    else if(sysMql&&typeof sysMql.addListener==='function')sysMql.addListener(onSysChange);
+  }catch(_e){}
+}
+st.get({enabled:DEF_ON,preset:DEF_PRE,mode:''},it=>{
+  if(rt&&rt.lastError){applyDom('on',DEF_ON,DEF_PRE);return;}
+  applyDom(it.mode,Boolean(it.enabled),it.preset,true);
 });
 chrome.storage.onChanged.addListener((ch,area)=>{
   if(area!=='local')return;
-  const r=document.documentElement;
-  if(!r)return;
-  if(ch.enabled)r.dataset.gddmEnabled=Boolean(ch.enabled.newValue)?'1':'0';
-  if(ch.preset)r.dataset.gddmPreset=normPre(ch.preset.newValue);
+  const nextOn=ch.enabled?Boolean(ch.enabled.newValue):curOn;
+  const nextPre=ch.preset?ch.preset.newValue:curPre;
+  const nextMode=ch.mode?ch.mode.newValue:(ch.enabled?(nextOn?'on':'off'):curMode);
+  if(ch.enabled||ch.mode||ch.preset)applyDom(nextMode,nextOn,nextPre);
 });
 if(typeof window!=='undefined'){
   attach(window);
   if(typeof window.addEventListener==='function'){
     window.addEventListener('load',attachFrames,true);
     window.addEventListener('blur',attachFrames,true);
+    window.addEventListener('focus',onSysChange,true);
   }
 }
 if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
   document.addEventListener('DOMContentLoaded',attachFrames,true);
   document.addEventListener('focusin',attachFrames,true);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refresh();onSysChange();}});
 }
 attachFrames();
 refresh();

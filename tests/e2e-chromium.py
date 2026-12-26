@@ -168,7 +168,7 @@ def main():
                 # 2. Verify real extension popup UI + chrome.storage.local
                 popup_errors = []
                 popup = context.new_page()
-                popup.set_viewport_size({"width": 320, "height": 420})
+                popup.set_viewport_size({"width": 320, "height": 460})
                 popup.on("pageerror", lambda e: popup_errors.append(str(e)))
                 popup.on(
                     "console",
@@ -207,6 +207,26 @@ def main():
                     "() => new Promise(r => chrome.storage.local.get(null, r))"
                 )
                 assert stored["preset"] == "charcoal"
+
+                # Verify 3-way Appearance Mode (Auto / On / Off)
+                popup.click('.mode-btn[data-mode="auto"]')
+                popup.wait_for_timeout(150)
+                assert popup.inner_text("#status-label").strip() == "AUTO"
+                assert popup.get_attribute('.mode-btn[data-mode="auto"]', "aria-checked") == "true"
+                stored = popup.evaluate(
+                    "() => new Promise(r => chrome.storage.local.get(null, r))"
+                )
+                assert stored["mode"] == "auto"
+
+                popup.click('.mode-btn[data-mode="on"]')
+                popup.wait_for_timeout(150)
+                assert popup.inner_text("#status-label").strip() == "ON"
+                assert popup.get_attribute("#toggle-switch", "aria-checked") == "true"
+                stored = popup.evaluate(
+                    "() => new Promise(r => chrome.storage.local.get(null, r))"
+                )
+                assert stored["mode"] == "on" and stored["enabled"] is True
+
                 assert not popup_errors, f"Popup console/CSP errors: {popup_errors}"
                 popup.screenshot(path=str(SCREENSHOT_DIR / "06-popup-ui.png"))
                 popup.close()
