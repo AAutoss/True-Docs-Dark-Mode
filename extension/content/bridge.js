@@ -7,8 +7,8 @@ const handled=new WeakSet(),attached=new WeakSet();
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
 function sysDark(){
-  if(sysMql)return Boolean(sysMql.matches);
-  try{return typeof window!=='undefined'&&typeof window.matchMedia==='function'&&Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){return false;}
+  try{if(typeof window!=='undefined'&&typeof window.matchMedia==='function')return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){}
+  return Boolean(sysMql&&sysMql.matches);
 }
 function applyDom(mode,on,pre,syncAuto){
   curOn=Boolean(on);
@@ -132,12 +132,13 @@ if(typeof window!=='undefined'){
   if(typeof window.addEventListener==='function'){
     window.addEventListener('load',attachFrames,true);
     window.addEventListener('blur',attachFrames,true);
+    window.addEventListener('focus',onSysChange,true);
   }
 }
 if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
   document.addEventListener('DOMContentLoaded',attachFrames,true);
   document.addEventListener('focusin',attachFrames,true);
-  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refresh();});
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refresh();onSysChange();}});
 }
 attachFrames();
 refresh();
