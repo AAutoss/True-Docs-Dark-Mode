@@ -22,14 +22,16 @@ A fast, distortion-free dark mode extension (Manifest V3) for Google Docs (`http
 
 - **Zero Image, Diagram, or Emoji Inversion**: `drawImage`, `putImageData`, embedded SVGs, color emojis, user avatars, and Google Docs brand icons retain their true original colors.  
 - **Intelligent Canvas Color Engine**: Remaps dark ink, colored headings, pastel/bright highlighters, watermarks, table borders, and spelling/grammar squiggles for comfortable reading and high contrast.  
-- **3 Synchronized Surface Presets**:  
+- **4 Synchronized Surface Presets**:  
   - **Charcoal**: `#1e1f22` page / `#131417` workspace / `#8ab4f8` accent  
   - **Slate**: `#181e27` page / `#0f141b` workspace / `#7cb3ff` accent  
   - **Midnight**: `#131418` page / `#0a0b0d` workspace / `#8ab4f8` accent  
+  - **OLED**: `#000000` page / `#000000` workspace / `#8ab4f8` accent  
+- **Auto System Theme Sync**: Choose **On**, **Auto** (follows OS `prefers-color-scheme`), or **Off** right from the popup.  
 - **Complete 2026 Google Docs UI Coverage**: Supports Pages & Pageless views, GM3 toolbars and dialogs, Document Tabs (including Shadow DOM tab elements), sidebars, comments, rulers, smart chips, and menus.  
 - **Zero Offscreen Buffers & Instant Switching**: Proxies `CanvasRenderingContext2D` directly and replays active tile operation logs on toggle or preset change with zero page reload.  
 - **bfcache & Print/PDF Safe**: Zero `unload`/`beforeunload` listeners or persistent ports; automatically restores original light colors during print or Save as PDF (`beforeprint`/`afterprint` + `@media print`).  
-- **Tiny Footprint**: `< 40 KB` packaged ZIP (`< 115 KB` unpacked) with zero external dependencies.
+- **Tiny Footprint**: `< 45 KB` packaged ZIP (`< 125 KB` unpacked) with zero external dependencies.
 
 ## Privacy & Security
 
@@ -61,7 +63,7 @@ See [PRIVACY.md](PRIVACY.md) for the full privacy policy.
 | Color Engine | `extension/content/color-engine.js` | `MAIN` (`document_start`) | CSS color parser, WCAG contrast math, HSL remapping & bounded cache |
 | Canvas Engine | `extension/content/canvas-engine.js` | `MAIN` (`document_start`) | Non-invasive `CanvasRenderingContext2D` proxy & replay on toggle/print |
 | UI Theme | `extension/styles/docs-dark.css` | Page Stylesheet | Scoped CSS variables, Docs chrome/Shadow DOM styling, `@media print` reset |
-| Popup UI | `extension/popup/popup.{html,css,js}` | Extension Page | Toggle switch, 3 preset cards, shortcut hint, live storage sync |
+| Popup UI | `extension/popup/popup.{html,css,js}` | Extension Page | Toggle switch, On/Auto/Off mode bar, 4 preset cards, shortcut hint, live storage sync |
 | Service Worker | `extension/background/service-worker.js` | Background SW | Event-driven defaults, shortcut handler, and `OFF` badge sync |
 
 ## Development, Testing & Packaging

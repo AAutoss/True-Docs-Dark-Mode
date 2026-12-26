@@ -1,6 +1,6 @@
 # Privacy Policy: True Docs Dark Mode
 
-**Last Updated:** 2026-11-27
+**Last Updated:** 2026-12-26
 
 **True Docs Dark Mode** operates 100% locally and offline inside your browser. Protecting user privacy is a core architectural requirement of this extension.
 
@@ -14,12 +14,13 @@ We do **not** collect, transmit, store, sell, or share any personal data, usage 
 
 ## 2. Local Storage Usage
 
-The extension uses Chrome's local extension storage (`chrome.storage.local`) solely on your device to remember two user preferences:
+The extension uses Chrome's local extension storage (`chrome.storage.local`) solely on your device to remember your preferences:
 
 | Key | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `enabled` | `boolean` | `true` | Remembers whether dark mode is toggled on or off |
-| `preset` | `"charcoal" \| "slate" \| "midnight"` | `"charcoal"` | Remembers your selected surface theme preset |
+| `enabled` | `boolean` | `true` | Remembers whether dark mode is currently active |
+| `mode` | `"on" \| "auto" \| "off"` | `"on"` | Remembers manual On/Off or Auto OS theme sync |
+| `preset` | `"charcoal" \| "slate" \| "midnight" \| "oled"` | `"charcoal"` | Remembers your selected surface theme preset |
 
 These preferences never leave your browser.
 
