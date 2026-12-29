@@ -210,41 +210,41 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
         draw.line((0, y, W, y), fill=c)
 
     # Left column: tight editorial hierarchy anchored cleanly
-    icon = Image.open(ICON_128).convert("RGBA").resize((28 * S, 28 * S), Image.Resampling.LANCZOS)
-    canvas.paste(icon, (28 * S, 36 * S), icon)
+    icon = Image.open(ICON_128).convert("RGBA").resize((26 * S, 26 * S), Image.Resampling.LANCZOS)
+    canvas.paste(icon, (24 * S, 32 * S), icon)
 
-    f_eyebrow = load_font(11 * S, bold=True)
-    f_title = load_font(29 * S, bold=True)
-    f_sub = load_font(13.5 * S, bold=False)
-    f_meta = load_font(11 * S, bold=False)
+    f_eyebrow = load_font(12 * S, bold=False)
+    f_title = load_font(28 * S, bold=True)
+    f_sub = load_font(13 * S, bold=False)
+    f_meta = load_font(10.5 * S, bold=False)
 
-    draw.text((64 * S, 43 * S), "FOR GOOGLE DOCS", font=f_eyebrow, fill=(142, 150, 164))
+    draw.text((58 * S, 36 * S), "Google Docs", font=f_eyebrow, fill=(154, 162, 176))
 
-    draw.text((28 * S, 84 * S), "True Docs", font=f_title, fill=(244, 246, 248))
-    draw.text((28 * S, 119 * S), "Dark Mode", font=f_title, fill=(138, 180, 248))
+    draw.text((24 * S, 80 * S), "True Docs", font=f_title, fill=(246, 248, 250))
+    draw.text((24 * S, 114 * S), "Dark Mode", font=f_title, fill=(138, 180, 248))
 
-    draw.text((28 * S, 169 * S), "Clean dark pages.", font=f_sub, fill=(182, 188, 198))
-    draw.text((28 * S, 189 * S), "Real image colors.", font=f_sub, fill=(182, 188, 198))
+    draw.text((24 * S, 164 * S), "Clean dark pages.", font=f_sub, fill=(184, 190, 200))
+    draw.text((24 * S, 184 * S), "Real image colors.", font=f_sub, fill=(184, 190, 200))
 
     # Quiet 4-theme swatch row with clear label
     dots = [(30, 31, 34), (24, 30, 39), (19, 20, 24), (0, 0, 0)]
     for i, col in enumerate(dots):
-        cx = (28 + i * 16) * S
-        cy = 233 * S
+        cx = (24 + i * 16) * S
+        cy = 232 * S
         draw.ellipse(
             (cx, cy, cx + 11 * S, cy + 11 * S),
             fill=col,
-            outline=(138, 180, 248) if i == 0 else (88, 95, 108),
+            outline=(138, 180, 248) if i == 0 else (92, 99, 112),
             width=S,
         )
-    draw.text((98 * S, 232 * S), "4 themes", font=f_meta, fill=(150, 157, 170))
+    draw.text((94 * S, 231 * S), "4 themes", font=f_meta, fill=(150, 158, 172))
 
-    # Right column: REAL Google Docs Light / Dark split page bleeding off right/bottom
-    px, py = 212 * S, 22 * S
-    pw, ph = 244 * S, 268 * S
-    split_x = 321 * S  # Lands cleanly in the space between "Sunrise Skies:" and "Hot Air Balloons"
+    # Right column: REAL Google Docs window (toolbar + ruler + workspace + page) bleeding off right/bottom
+    px, py = 192 * S, 18 * S
+    pw, ph = 260 * S, 272 * S
+    split_x = 313 * S  # Lands cleanly between "Sunrise Skies:" and "Hot Air Balloons"
 
-    # Soft matte elevation shadow under the real document sheet
+    # Soft matte elevation shadow under the real document window
     shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow_layer)
     for step in range(8, 0, -1):
@@ -252,7 +252,7 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
         pad = step * 2 * S
         sd.rounded_rectangle(
             (px - pad, py - pad // 2, px + pw + pad, py + ph + pad),
-            radius=(12 + step) * S,
+            radius=(11 + step) * S,
             fill=(0, 0, 0, alpha),
         )
     canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow_layer).convert("RGB")
@@ -264,7 +264,6 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
         scale = max(pw / src.width, ph / src.height)
         nw, nh = int(round(src.width * scale)), int(round(src.height * scale))
         resized = src.resize((nw, nh), Image.Resampling.LANCZOS)
-        # Anchor top-left so heading and balloons sit naturally in frame
         return resized.crop((0, 0, pw, ph))
 
     light_card = fit_real_doc(light_src)
@@ -276,20 +275,20 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
     combined.paste(dark_card.crop((local_split, 0, pw, ph)), (local_split, 0))
 
     # Crisp outer frame + rounded top-left corner
-    draw.rounded_rectangle((px - S, py - S, px + pw + S, py + ph + S), radius=13 * S, outline=(58, 63, 74), width=S)
+    draw.rounded_rectangle((px - S, py - S, px + pw + S, py + ph + S), radius=11 * S, outline=(62, 67, 78), width=S)
     mask = Image.new("L", (pw, ph), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=12 * S, fill=255)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=10 * S, fill=255)
     canvas.paste(combined, (px, py), mask)
 
     # Crisp vertical split divider (high contrast across white page, dark page, and blue sky)
     draw.line((split_x + S, py, split_x + S, H), fill=(18, 20, 24), width=S)
     draw.line((split_x, py, split_x, H), fill=(242, 245, 250), width=int(1.5 * S))
-    knob_y = 176 * S
-    kr = 9 * S
+    knob_y = 186 * S
+    kr = 8 * S
     draw.ellipse((split_x - kr - S, knob_y - kr - S, split_x + kr + S, knob_y + kr + S), fill=(18, 20, 24))
     draw.ellipse((split_x - kr, knob_y - kr, split_x + kr, knob_y + kr), fill=(24, 26, 31), outline=(242, 245, 250), width=int(1.5 * S))
-    draw.polygon([(split_x - 5 * S, knob_y), (split_x - 2 * S, knob_y - 3 * S), (split_x - 2 * S, knob_y + 3 * S)], fill=(242, 245, 250))
-    draw.polygon([(split_x + 5 * S, knob_y), (split_x + 2 * S, knob_y - 3 * S), (split_x + 2 * S, knob_y + 3 * S)], fill=(242, 245, 250))
+    draw.polygon([(split_x - 4 * S, knob_y), (split_x - 1.5 * S, knob_y - 2.5 * S), (split_x - 1.5 * S, knob_y + 2.5 * S)], fill=(242, 245, 250))
+    draw.polygon([(split_x + 4 * S, knob_y), (split_x + 1.5 * S, knob_y - 2.5 * S), (split_x + 1.5 * S, knob_y + 2.5 * S)], fill=(242, 245, 250))
 
     return canvas.resize((440, 280), Image.Resampling.LANCZOS)
 
