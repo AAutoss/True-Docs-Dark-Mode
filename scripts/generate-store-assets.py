@@ -196,7 +196,7 @@ def build_popup_showcase_1280x800(popup_im: Image.Image) -> Image.Image:
     return canvas
 
 
-def build_promo_small_440x280(promo_src: pathlib.Path) -> Image.Image:
+def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -> Image.Image:
     # Supersample at 2x (880x560) and downsample with LANCZOS for razor-sharp edges
     S = 2
     W, H = 440 * S, 280 * S
@@ -209,13 +209,13 @@ def build_promo_small_440x280(promo_src: pathlib.Path) -> Image.Image:
         c = (int(16 - 3 * t), int(17 - 3 * t), int(20 - 3 * t))
         draw.line((0, y, W, y), fill=c)
 
-    # Left column: tight minimalist editorial hierarchy
+    # Left column: tight editorial hierarchy anchored cleanly
     icon = Image.open(ICON_128).convert("RGBA").resize((28 * S, 28 * S), Image.Resampling.LANCZOS)
     canvas.paste(icon, (28 * S, 36 * S), icon)
 
     f_eyebrow = load_font(11 * S, bold=True)
     f_title = load_font(29 * S, bold=True)
-    f_sub = load_font(int(13.5 * S), bold=False)
+    f_sub = load_font(13.5 * S, bold=False)
     f_meta = load_font(11 * S, bold=False)
 
     draw.text((64 * S, 43 * S), "FOR GOOGLE DOCS", font=f_eyebrow, fill=(142, 150, 164))
@@ -239,11 +239,12 @@ def build_promo_small_440x280(promo_src: pathlib.Path) -> Image.Image:
         )
     draw.text((98 * S, 232 * S), "4 themes", font=f_meta, fill=(150, 157, 170))
 
-    # Right column: real Google Docs Dark Mode UI bleeding off right/bottom edges
-    px, py = 204 * S, 20 * S
-    pw, ph = 242 * S, 276 * S
+    # Right column: REAL Google Docs Light / Dark split page bleeding off right/bottom
+    px, py = 212 * S, 22 * S
+    pw, ph = 244 * S, 268 * S
+    split_x = 321 * S  # Lands cleanly in the space between "Sunrise Skies:" and "Hot Air Balloons"
 
-    # Soft matte shadow under the real UI window for crisp depth separation
+    # Soft matte elevation shadow under the real document sheet
     shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     sd = ImageDraw.Draw(shadow_layer)
     for step in range(8, 0, -1):
@@ -257,24 +258,38 @@ def build_promo_small_440x280(promo_src: pathlib.Path) -> Image.Image:
     canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow_layer).convert("RGB")
     draw = ImageDraw.Draw(canvas)
 
-    # Fit real Google Docs screenshot cleanly to card aspect ratio (preserve aspect, crop slightly if needed)
-    real_ui = Image.open(promo_src).convert("RGB")
-    rw, rh = real_ui.size
-    target_ratio = pw / ph
-    src_ratio = rw / rh
-    if src_ratio > target_ratio:
-        new_rw = int(rh * target_ratio)
-        real_ui = real_ui.crop((0, 0, new_rw, rh))
-    else:
-        new_rh = int(rw / target_ratio)
-        real_ui = real_ui.crop((0, 0, rw, new_rh))
-    real_ui = real_ui.resize((pw, ph), Image.Resampling.LANCZOS)
+    # Aspect-preserving scale of real Light & Dark Google Docs screenshots
+    def fit_real_doc(path: pathlib.Path) -> Image.Image:
+        src = Image.open(path).convert("RGB")
+        scale = max(pw / src.width, ph / src.height)
+        nw, nh = int(round(src.width * scale)), int(round(src.height * scale))
+        resized = src.resize((nw, nh), Image.Resampling.LANCZOS)
+        # Anchor top-left so heading and balloons sit naturally in frame
+        return resized.crop((0, 0, pw, ph))
 
-    # Crisp subtle frame + rounded top-left corner
-    draw.rounded_rectangle((px - S, py - S, px + pw + S, py + ph + S), radius=12 * S, outline=(66, 72, 84), width=S)
+    light_card = fit_real_doc(light_src)
+    dark_card = fit_real_doc(dark_src)
+
+    combined = Image.new("RGB", (pw, ph), (31, 33, 37))
+    local_split = split_x - px
+    combined.paste(light_card.crop((0, 0, local_split, ph)), (0, 0))
+    combined.paste(dark_card.crop((local_split, 0, pw, ph)), (local_split, 0))
+
+    # Crisp outer frame + rounded top-left corner
+    draw.rounded_rectangle((px - S, py - S, px + pw + S, py + ph + S), radius=13 * S, outline=(58, 63, 74), width=S)
     mask = Image.new("L", (pw, ph), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=11 * S, fill=255)
-    canvas.paste(real_ui, (px, py), mask)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=12 * S, fill=255)
+    canvas.paste(combined, (px, py), mask)
+
+    # Crisp vertical split divider (high contrast across white page, dark page, and blue sky)
+    draw.line((split_x + S, py, split_x + S, H), fill=(18, 20, 24), width=S)
+    draw.line((split_x, py, split_x, H), fill=(242, 245, 250), width=int(1.5 * S))
+    knob_y = 176 * S
+    kr = 9 * S
+    draw.ellipse((split_x - kr - S, knob_y - kr - S, split_x + kr + S, knob_y + kr + S), fill=(18, 20, 24))
+    draw.ellipse((split_x - kr, knob_y - kr, split_x + kr, knob_y + kr), fill=(24, 26, 31), outline=(242, 245, 250), width=int(1.5 * S))
+    draw.polygon([(split_x - 5 * S, knob_y), (split_x - 2 * S, knob_y - 3 * S), (split_x - 2 * S, knob_y + 3 * S)], fill=(242, 245, 250))
+    draw.polygon([(split_x + 5 * S, knob_y), (split_x + 2 * S, knob_y - 3 * S), (split_x + 2 * S, knob_y + 3 * S)], fill=(242, 245, 250))
 
     return canvas.resize((440, 280), Image.Resampling.LANCZOS)
 
@@ -348,7 +363,10 @@ def main():
         STORE_DIR / "screenshot-popup-1280x800.png",
     )
     save_clean_rgb_png(
-        build_promo_small_440x280(SCREENSHOTS_DIR / "docs-promo-dark.png"),
+        build_promo_small_440x280(
+            SCREENSHOTS_DIR / "docs-split-light.png",
+            SCREENSHOTS_DIR / "docs-split-dark.png",
+        ),
         STORE_DIR / "promo-small-440x280.png",
     )
     save_clean_rgb_png(
