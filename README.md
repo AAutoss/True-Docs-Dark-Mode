@@ -1,5 +1,10 @@
 # True Docs Dark Mode
 
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install%20Now-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/true-docs-dark-mode/oadphjpbcdkdembpmmcifaadncpimfie)
+[![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+
+> **Now live on the Chrome Web Store!** [Install True Docs Dark Mode in one click](https://chromewebstore.google.com/detail/true-docs-dark-mode/oadphjpbcdkdembpmmcifaadncpimfie) for Chrome, Vivaldi, Edge, Brave, Opera, and Arc.
+
 A fast, distortion-free dark mode extension (Manifest V3) for Google Docs (`https://docs.google.com/document/*`). Unlike CSS `invert()` extensions that ruin photos, charts, and emojis, **True Docs Dark Mode** adapts canvas text, highlights, borders, and UI chrome using WCAG luminance and hue-preserving color math.
 
 > *True Docs Dark Mode is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google LLC.*
@@ -41,7 +46,13 @@ A fast, distortion-free dark mode extension (Manifest V3) for Google Docs (`http
 
 See [PRIVACY.md](PRIVACY.md) for the full privacy policy.
 
-## Installation (Load Unpacked)
+## Installation
+
+### Chrome Web Store (Recommended)
+
+Install directly from the **[Chrome Web Store](https://chromewebstore.google.com/detail/true-docs-dark-mode/oadphjpbcdkdembpmmcifaadncpimfie)** (works on Chrome, Vivaldi, Edge, Brave, Opera, and Arc).
+
+### Manual Install (Load Unpacked)
 
 1. Clone or download this repository (or extract a release build).  
 2. Open `chrome://extensions` in **Chrome**, **Vivaldi**, **Edge**, **Brave**, **Opera**, or **Chromium** (or `vivaldi://extensions` / `edge://extensions` / `brave://extensions`).  

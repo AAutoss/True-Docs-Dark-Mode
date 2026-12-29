@@ -18,31 +18,35 @@ Run `node scripts/package.mjs` (or download the ZIP from the latest [GitHub Rele
 - **Summary:** `Distortion-free dark mode for Google Docs. Preserves images, diagrams & emojis with instant switching and zero data collection.` (127 / 132 chars)
 - **Category:** `Productivity` (or `Accessibility`)
 - **Language:** `English`
+- **Store URL:** `https://chromewebstore.google.com/detail/true-docs-dark-mode/oadphjpbcdkdembpmmcifaadncpimfie`
 - **Homepage URL:** `https://github.com/AAutoss/True-Docs-Dark-Mode`
 - **Support URL:** `https://github.com/AAutoss/True-Docs-Dark-Mode/issues`
 
 ### Detailed Description (Copy-Paste Ready)
 
 ```text
-True Docs Dark Mode brings a clean, distortion-free dark theme to Google Docs without inverting photos, charts, diagrams, or emojis.
+Finally, a real dark mode for Google Docs that does not ruin your photos, charts, or emojis.
 
-Unlike CSS filter("invert") extensions that turn images into photo-negatives and wash out colors, True Docs Dark Mode intercepts Google Docs' canvas rendering directly and adapts text, highlighters, borders, watermarks, and UI surfaces using WCAG luminance and hue-preserving color math.
+Most dark mode extensions slap a blunt CSS invert() filter over Google Docs, turning embedded images into photo-negatives and washing out highlighters and headings. True Docs Dark Mode works differently: it intercepts Google Docs' canvas rendering directly and adapts text, highlighters, tables, borders, watermarks, and UI chrome using WCAG luminance and hue-preserving color math.
 
-Key Features
-- Zero Image, Diagram, or Emoji Inversion: Embedded photos, drawings, charts, color emojis, avatars, and brand icons keep their exact original colors.
+WHAT MAKES IT DIFFERENT
+- Zero Image, Chart, or Emoji Inversion: Embedded photos, drawings, diagrams, color emojis, avatars, and brand icons keep their exact original colors.
 - 4 Synchronized Surface Themes:
   * Charcoal: Balanced neutral (#1e1f22 page / #131417 workspace)
   * Slate: Cool blue-gray (#181e27 page / #0f141b workspace)
   * Midnight: Deep obsidian (#131418 page / #0a0b0d workspace)
-  * OLED: Pure black (#000000 page / #000000 workspace)
-- Appearance Mode (On / Auto / Off): Switch manually or choose Auto to follow your operating system's Light and Dark mode automatically.
-- Full 2026 Google Docs UI Support: Covers Pages and Pageless views, toolbars, Document Tabs, rulers, comments, dialogs, menus, right companion sidebar, and Gemini UI controls.
-- Instant Switching & Keyboard Shortcut: Toggle anytime with Alt+Shift+D (customizable at chrome://extensions/shortcuts) without reloading your document.
-- Print & Save as PDF Safe: Automatically restores original light document colors when printing or exporting to PDF.
-- Lightweight & 100% Private: Under 45 KB packaged, zero external dependencies, zero analytics, and zero network requests.
+  * OLED: True pure black (#000000 page / #000000 workspace)
+- Smart Appearance Mode (On / Auto / Off): Toggle manually or pick Auto to follow your OS Light and Dark theme automatically.
+- Complete 2026 Google Docs UI Support: Pages & Pageless views, toolbars, Document Tabs, rulers, comments, dialogs, menus, right companion sidebar, and Gemini UI controls.
+- Instant Switching & Custom Shortcut: Press Alt+Shift+D anytime (customizable at chrome://extensions/shortcuts) to switch instantly with zero page reload.
+- Print & Save as PDF Safe: Automatically restores original light colors during printing or PDF export so your exported docs always look right.
 
-Privacy
-True Docs Dark Mode runs 100% locally in your browser. It requests only the "storage" permission to remember your theme preference and runs exclusively on https://docs.google.com/document/*.
+100% LOCAL & OPEN SOURCE
+- Zero tracking, zero telemetry, zero external network requests.
+- Requests only the "storage" permission to remember your theme locally.
+- Runs exclusively on https://docs.google.com/document/*.
+- Fully open source (Apache 2.0). Inspect the code, star the project, or report bugs on GitHub:
+  https://github.com/AAutoss/True-Docs-Dark-Mode
 
 Disclaimer: True Docs Dark Mode is an independent open-source project and is not affiliated with, endorsed by, or sponsored by Google LLC.
 ```
