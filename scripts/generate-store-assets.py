@@ -197,31 +197,163 @@ def build_popup_showcase_1280x800(popup_im: Image.Image) -> Image.Image:
 
 
 def build_promo_small_440x280() -> Image.Image:
-    canvas = make_gradient_bg(440, 280)
+    # Supersample at 2x (880x560) and downsample with LANCZOS for razor-sharp edges
+    S = 2
+    W, H = 440 * S, 280 * S
+    canvas = Image.new("RGB", (W, H), (15, 16, 19))  # #0f1013 matte obsidian
     draw = ImageDraw.Draw(canvas)
-    draw.rounded_rectangle((16, 16, 424, 264), radius=18, fill=BG_CARD, outline=BORDER, width=1)
 
-    icon = Image.open(ICON_128).convert("RGBA").resize((68, 68), Image.Resampling.LANCZOS)
-    canvas.paste(icon, ((440 - 68) // 2, 42), icon)
+    # Barely perceptible vertical matte depth (zero neon/AI glow)
+    for y in range(H):
+        t = y / max(1, H - 1)
+        c = (int(16 - 3 * t), int(17 - 3 * t), int(20 - 3 * t))
+        draw.line((0, y, W, y), fill=c)
 
-    f_title = load_font(24, bold=True)
-    f_sub = load_font(14, bold=False)
+    # Left column: tight editorial hierarchy anchored cleanly
+    icon = Image.open(ICON_128).convert("RGBA").resize((28 * S, 28 * S), Image.Resampling.LANCZOS)
+    canvas.paste(icon, (30 * S, 36 * S), icon)
 
-    title = "True Docs Dark Mode"
-    tw = draw.textlength(title, font=f_title)
-    draw.text(((440 - tw) / 2, 126), title, font=f_title, fill=TEXT_PRIMARY)
+    f_eyebrow = load_font(11 * S, bold=True)
+    f_title = load_font(30 * S, bold=True)
+    f_sub = load_font(14 * S, bold=False)
+    f_meta = load_font(11 * S, bold=False)
 
-    sub = "Distortion-free dark mode for Google Docs"
-    sw = draw.textlength(sub, font=f_sub)
-    draw.text(((440 - sw) / 2, 162), sub, font=f_sub, fill=TEXT_MUTED)
+    draw.text((66 * S, 43 * S), "FOR GOOGLE DOCS", font=f_eyebrow, fill=(142, 150, 164))
 
+    draw.text((30 * S, 84 * S), "True Docs", font=f_title, fill=(244, 246, 248))
+    draw.text((30 * S, 120 * S), "Dark Mode", font=f_title, fill=(138, 180, 248))
+
+    draw.text((30 * S, 170 * S), "Clean dark pages.", font=f_sub, fill=(182, 188, 198))
+    draw.text((30 * S, 191 * S), "Real image colors.", font=f_sub, fill=(182, 188, 198))
+
+    # Quiet 4-theme swatch row with clear label (reads as themes, not carousel dots)
     dots = [(30, 31, 34), (24, 30, 39), (19, 20, 24), (0, 0, 0)]
-    start_x = 440 // 2 - 48
-    for i, c in enumerate(dots):
-        cx = start_x + i * 28
-        draw.ellipse((cx, 206, cx + 18, 224), fill=c, outline=ACCENT if i == 0 else BORDER, width=2 if i == 0 else 1)
+    for i, col in enumerate(dots):
+        cx = (30 + i * 16) * S
+        cy = 233 * S
+        draw.ellipse(
+            (cx, cy, cx + 11 * S, cy + 11 * S),
+            fill=col,
+            outline=(138, 180, 248) if i == 0 else (88, 95, 108),
+            width=S,
+        )
+    draw.text((100 * S, 232 * S), "4 themes", font=f_meta, fill=(150, 157, 170))
 
-    return canvas
+    # Right column: Light / Dark split Google Docs sheet bleeding off right/bottom
+    px, py = 224 * S, 24 * S
+    pw, ph = 236 * S, 268 * S
+    split_x = 332 * S  # Dead-center of the chart card and middle yellow bar
+
+    # Soft matte shadow under the document sheet for crisp separation
+    shadow_layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow_layer)
+    for step in range(8, 0, -1):
+        alpha = int(16 * (9 - step) / 8)
+        pad = step * 2 * S
+        sd.rounded_rectangle(
+            (px - pad, py - pad // 2, px + pw + pad, py + ph + pad),
+            radius=(12 + step) * S,
+            fill=(0, 0, 0, alpha),
+        )
+    canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow_layer).convert("RGB")
+    draw = ImageDraw.Draw(canvas)
+
+    def render_doc_card(dark: bool) -> Image.Image:
+        card = Image.new("RGB", (pw, ph), (31, 33, 37) if dark else (255, 255, 255))
+        cd = ImageDraw.Draw(card)
+
+        # Top Google Docs chrome + toolbar pill
+        chrome_bg = (22, 23, 27) if dark else (249, 251, 253)
+        cd.rectangle((0, 0, pw, 40 * S), fill=chrome_bg)
+        tb_bg = (39, 42, 48) if dark else (237, 242, 250)
+        cd.rounded_rectangle((12 * S, 11 * S, pw - 10 * S, 29 * S), radius=9 * S, fill=tb_bg)
+
+        # Varied minimalist toolbar controls (looks like Docs toolbar, not identical dashes)
+        tb_accent = (138, 180, 248) if dark else (26, 115, 232)
+        tb_icon = (138, 144, 156) if dark else (104, 112, 124)
+        cd.rounded_rectangle((22 * S, 17 * S, 32 * S, 23 * S), radius=2 * S, fill=tb_accent)
+        for bx, bw in [(40, 14), (60, 24), (92, 8), (106, 8), (120, 8), (138, 16), (160, 16)]:
+            cd.rounded_rectangle((bx * S, 17 * S, (bx + bw) * S, 23 * S), radius=2 * S, fill=tb_icon)
+
+        # Crisp hairline under toolbar
+        line_col = (52, 56, 65) if dark else (226, 231, 238)
+        cd.line((0, 40 * S, pw, 40 * S), fill=line_col, width=S)
+
+        # Document title bar
+        head_col = (138, 180, 248) if dark else (26, 115, 232)
+        cd.rounded_rectangle((20 * S, 58 * S, 148 * S, 68 * S), radius=3 * S, fill=head_col)
+
+        # Body text lines
+        text_col = (212, 216, 224) if dark else (68, 71, 70)
+        muted_col = (132, 138, 150) if dark else (154, 160, 166)
+        for row, (w_bar, col) in enumerate([
+            (176, text_col),
+            (160, text_col),
+            (126, muted_col),
+        ]):
+            ry = (82 + row * 15) * S
+            cd.rounded_rectangle((20 * S, ry, (20 + w_bar) * S, ry + 6 * S), radius=2 * S, fill=col)
+
+        # Embedded colorful chart card (IDENTICAL uninverted colors on both halves)
+        img_x, img_y, img_w, img_h = 20 * S, 136 * S, 178 * S, 76 * S
+        img_bg = (39, 43, 52) if dark else (243, 246, 251)
+        img_border = (58, 63, 75) if dark else (222, 228, 238)
+        cd.rounded_rectangle(
+            (img_x, img_y, img_x + img_w, img_y + img_h),
+            radius=7 * S,
+            fill=img_bg,
+            outline=img_border,
+            width=S,
+        )
+        # Subtle chart baseline
+        base_y = img_y + img_h - 11 * S
+        grid_col = (64, 70, 82) if dark else (210, 217, 228)
+        cd.line((img_x + 12 * S, base_y, img_x + img_w - 12 * S, base_y), fill=grid_col, width=S)
+
+        # 5 vibrant chart bars (true colors preserved across light & dark)
+        bars = [
+            (18, 30, (66, 133, 244)),   # Google Blue
+            (48, 44, (52, 168, 83)),    # Google Green
+            (78, 36, (251, 188, 4)),    # Google Yellow
+            (108, 48, (234, 67, 53)),   # Google Red
+            (138, 38, (161, 66, 244)),  # Purple
+        ]
+        for bx_off, bh, bcol in bars:
+            bx0 = img_x + bx_off * S
+            by0 = base_y - bh * S
+            cd.rounded_rectangle((bx0, by0, bx0 + 20 * S, base_y - S), radius=3 * S, fill=bcol)
+
+        # Bottom text lines
+        for row, w_bar in enumerate([168, 142]):
+            ry = (226 + row * 15) * S
+            cd.rounded_rectangle((20 * S, ry, (20 + w_bar) * S, ry + 6 * S), radius=2 * S, fill=text_col)
+
+        return card
+
+    light_card = render_doc_card(False)
+    dark_card = render_doc_card(True)
+
+    # Combine left (Light) + right (Dark) onto one rounded card
+    combined = Image.new("RGB", (pw, ph), (31, 33, 37))
+    local_split = split_x - px
+    combined.paste(light_card.crop((0, 0, local_split, ph)), (0, 0))
+    combined.paste(dark_card.crop((local_split, 0, pw, ph)), (local_split, 0))
+
+    # Crisp outer frame + rounded top-left corner
+    draw.rounded_rectangle((px - S, py - S, px + pw + S, py + ph + S), radius=13 * S, outline=(58, 63, 74), width=S)
+    mask = Image.new("L", (pw, ph), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=12 * S, fill=255)
+    canvas.paste(combined, (px, py), mask)
+
+    # Crisp vertical split divider line + sleek minimalist slider handle (zero chart overlap)
+    draw.line((split_x, py, split_x, H), fill=(138, 180, 248), width=2 * S)
+    knob_y = 114 * S
+    kr = 9 * S
+    draw.ellipse((split_x - kr, knob_y - kr, split_x + kr, knob_y + kr), fill=(22, 24, 29), outline=(138, 180, 248), width=2 * S)
+    draw.polygon([(split_x - 5 * S, knob_y), (split_x - 2 * S, knob_y - 3 * S), (split_x - 2 * S, knob_y + 3 * S)], fill=(238, 240, 244))
+    draw.polygon([(split_x + 5 * S, knob_y), (split_x + 2 * S, knob_y - 3 * S), (split_x + 2 * S, knob_y + 3 * S)], fill=(238, 240, 244))
+
+    return canvas.resize((440, 280), Image.Resampling.LANCZOS)
 
 
 def build_promo_marquee_1400x560(editor_src: pathlib.Path) -> Image.Image:
