@@ -274,7 +274,7 @@ def main():
                 ]:
                     assert_not_white_box(page, sel)
 
-                # Assert single-pill Menus omnibox (inset box-shadow, 0px border), transparent inner toolbars, & seamless 100% zoom
+                # Assert single-pill Menus omnibox (transparent border-color, no layout shift), transparent inner toolbars, & seamless 100% zoom
                 toolbar_polish = page.evaluate(
                     """() => {
                         const omniWrap = getComputedStyle(document.querySelector('#docs-omnibox-toolbar'));
@@ -295,6 +295,7 @@ def main():
                             pillBg: pill.backgroundColor,
                             pillRadius: parseFloat(pill.borderTopLeftRadius),
                             pillBorderW: parseFloat(pill.borderTopWidth),
+                            pillBorderColor: pill.borderTopColor,
                             pillShadow: pill.boxShadow,
                             omniInputBg: omniInput.backgroundColor,
                             omniInputBorderW: parseFloat(omniInput.borderTopWidth),
@@ -306,6 +307,7 @@ def main():
                             modeBg: mode.backgroundColor,
                             modeRadius: parseFloat(mode.borderTopLeftRadius),
                             modeBorderW: parseFloat(mode.borderTopWidth),
+                            modeBorderColor: mode.borderTopColor,
                             modeShadow: mode.boxShadow,
                         };
                     }"""
@@ -325,9 +327,10 @@ def main():
                 assert toolbar_polish["pillRadius"] >= 16.0, (
                     f".docs-omnibox-autocomplete must be a pill (>=16px), got {toolbar_polish['pillRadius']}"
                 )
-                assert toolbar_polish["pillBorderW"] == 0.0, (
-                    f".docs-omnibox-autocomplete must have 0px border, got {toolbar_polish['pillBorderW']}"
-                )
+                assert (
+                    toolbar_polish["pillBorderW"] == 0.0
+                    or parse_rgba(toolbar_polish["pillBorderColor"])[3] == 0.0
+                ), f".docs-omnibox-autocomplete must have no visible border, got {toolbar_polish}"
                 assert parse_rgba(toolbar_polish["pillBg"])[:3] == (30, 31, 34), (
                     f".docs-omnibox-autocomplete expected --gddm-bg-page #1e1f22, got {toolbar_polish['pillBg']}"
                 )
@@ -357,9 +360,10 @@ def main():
                 assert toolbar_polish["modeRadius"] >= 16.0, (
                     f"#docs-toolbar-mode-switcher must be a pill (>=16px), got {toolbar_polish['modeRadius']}"
                 )
-                assert toolbar_polish["modeBorderW"] == 0.0, (
-                    f"#docs-toolbar-mode-switcher must have 0px border, got {toolbar_polish['modeBorderW']}"
-                )
+                assert (
+                    toolbar_polish["modeBorderW"] == 0.0
+                    or parse_rgba(toolbar_polish["modeBorderColor"])[3] == 0.0
+                ), f"#docs-toolbar-mode-switcher must have no visible border, got {toolbar_polish}"
                 assert toolbar_polish["modeShadow"] == "none", (
                     f"#docs-toolbar-mode-switcher must have no idle shadow/border, got {toolbar_polish['modeShadow']}"
                 )
@@ -667,6 +671,29 @@ def main():
                     f"GM3 surface-container-lowest must match surface, got {pages_uniform}"
                 )
 
+                # Capture exact layout bounding rects in Dark Pages mode to prove 0px toggle shift
+                rect_selectors = [
+                    "#doc-canvas",
+                    ".kix-page-paginated",
+                    ".docs-omnibox-autocomplete",
+                    "input.docs-omnibox-input",
+                    "#zoomSelect input",
+                    "#fontSizeSelect input",
+                    "#docs-toolbar-mode-switcher",
+                    "#docs-toolbar-wrapper",
+                    "#kix-horizontal-ruler",
+                    "#workspace-onegoogle-pep-container .javascriptMaterialdesignGm3WizButtonFilledTonal-button",
+                ]
+                read_layout_rects_js = """(sels) => {
+                    const out = {};
+                    for (const sel of sels) {
+                        const r = document.querySelector(sel).getBoundingClientRect();
+                        out[sel] = { x: r.x, y: r.y, width: r.width, height: r.height };
+                    }
+                    return out;
+                }"""
+                dark_layout_rects = page.evaluate(read_layout_rects_js, rect_selectors)
+
                 page.screenshot(path=str(SCREENSHOT_DIR / "01-dark-pages.png"))
 
                 # 4. Pageless mode check (chrome, ruler, sidebar, and editor must all be uniform #1e1f22)
@@ -768,11 +795,22 @@ def main():
                 assert light_pixels["imgPatch"] == dark_pixels["imgPatch"], (
                     "Embedded drawImage pixels differed between Light and Dark mode!"
                 )
+                light_layout_rects = page.evaluate(read_layout_rects_js, rect_selectors)
+                for sel in rect_selectors:
+                    dr, lr = dark_layout_rects[sel], light_layout_rects[sel]
+                    assert dr == lr, (
+                        f"Layout shift detected on {sel} between Dark and Light mode: dark={dr}, light={lr}"
+                    )
                 page.screenshot(path=str(SCREENSHOT_DIR / "04-light-toggled-off.png"))
 
-                # 6. Dark mode ON + Print emulation -> verify #ffffff backgrounds & canvas
+                # 6. Dark mode ON + Print emulation -> verify 0px toggle-back shift and #ffffff print backgrounds & canvas
                 page.click("#toggle-dark")
                 page.wait_for_timeout(150)
+                dark_again_rects = page.evaluate(read_layout_rects_js, rect_selectors)
+                for sel in rect_selectors:
+                    assert dark_again_rects[sel] == light_layout_rects[sel], (
+                        f"Layout shift detected on {sel} toggling back to Dark: dark={dark_again_rects[sel]}, light={light_layout_rects[sel]}"
+                    )
                 page.emulate_media(media="print")
                 page.evaluate("() => window.dispatchEvent(new Event('beforeprint'))")
                 page.wait_for_timeout(200)
