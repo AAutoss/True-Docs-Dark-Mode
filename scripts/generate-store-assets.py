@@ -258,9 +258,10 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
     canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow_layer).convert("RGB")
     draw = ImageDraw.Draw(canvas)
 
-    # Aspect-preserving scale of real Light & Dark Google Docs screenshots
+    # Aspect-preserving scale of real Light & Dark Google Docs screenshots (crop x=66..end -> 854x900 for small tile)
     def fit_real_doc(path: pathlib.Path) -> Image.Image:
         src = Image.open(path).convert("RGB")
+        src = src.crop((66, 0, src.width, src.height))
         scale = max(pw / src.width, ph / src.height)
         nw, nh = int(round(src.width * scale)), int(round(src.height * scale))
         resized = src.resize((nw, nh), Image.Resampling.LANCZOS)
@@ -293,41 +294,90 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
     return canvas.resize((440, 280), Image.Resampling.LANCZOS)
 
 
-def build_promo_marquee_1400x560(editor_src: pathlib.Path) -> Image.Image:
-    canvas = make_gradient_bg(1400, 560)
+def build_promo_marquee_1400x560(light_src: pathlib.Path, dark_src: pathlib.Path) -> Image.Image:
+    W, H = 1400, 560
+    canvas = Image.new("RGB", (W, H), (15, 16, 19))  # #0f1013 matte obsidian
     draw = ImageDraw.Draw(canvas)
 
-    icon = Image.open(ICON_128).convert("RGBA").resize((76, 76), Image.Resampling.LANCZOS)
-    canvas.paste(icon, (80, 82), icon)
+    # Barely perceptible vertical matte depth (matches 440x280 tile, zero AI glow)
+    for y in range(H):
+        t = y / max(1, H - 1)
+        draw.line((0, y, W, y), fill=(int(16 - 3 * t), int(17 - 3 * t), int(20 - 3 * t)))
 
-    f_title = load_font(48, bold=True)
+    # Left editorial column
+    icon = Image.open(ICON_128).convert("RGBA").resize((46, 46), Image.Resampling.LANCZOS)
+    canvas.paste(icon, (68, 70), icon)
+
+    f_eyebrow = load_font(20, bold=False)
+    f_title = load_font(62, bold=True)
     f_sub = load_font(22, bold=False)
-    f_pill = load_font(16, bold=True)
+    f_meta = load_font(16, bold=False)
 
-    draw.text((80, 184), "True Docs Dark Mode", font=f_title, fill=TEXT_PRIMARY)
-    draw.text((80, 248), "True canvas-level dark mode for Google Docs.", font=f_sub, fill=TEXT_MUTED)
-    draw.text((80, 280), "Zero image inversion. Instant switching. 100% local.", font=f_sub, fill=TEXT_MUTED)
+    draw.text((128, 79), "Google Docs", font=f_eyebrow, fill=(154, 162, 176))
+    draw.text((68, 152), "True Docs", font=f_title, fill=(246, 248, 250))
+    draw.text((68, 224), "Dark Mode", font=f_title, fill=(138, 180, 248))
 
-    pills = ["4 Themes + OLED", "Auto OS Sync", "Print/PDF Safe", "Open Source"]
-    px, py = 80, 355
-    for label in pills:
-        tw = int(draw.textlength(label, font=f_pill))
-        bw = tw + 30
-        if px + bw > 640:
-            px = 80
-            py += 48
-        draw.rounded_rectangle((px, py, px + bw, py + 36), radius=18, fill=ACCENT_BG, outline=ACCENT, width=1)
-        draw.text((px + 15, py + 8), label, font=f_pill, fill=ACCENT)
-        px += bw + 12
+    draw.text((68, 326), "Clean dark pages. Real image colors.", font=f_sub, fill=(184, 190, 200))
+    draw.text((68, 360), "Instant switching. 100% local.", font=f_sub, fill=(154, 162, 176))
 
-    ed = Image.open(editor_src).convert("RGB")
-    pw, ph = 640, 360
-    ed_resized = ed.resize((pw, ph), Image.Resampling.LANCZOS)
-    rx, ry = 695, 100
-    draw.rounded_rectangle((rx - 3, ry - 3, rx + pw + 3, ry + ph + 3), radius=14, outline=BORDER, width=2)
+    # Quiet 4-theme swatch row + concise feature metadata (zero pill clutter)
+    dots = [(30, 31, 34), (24, 30, 39), (19, 20, 24), (0, 0, 0)]
+    for i, col in enumerate(dots):
+        cx = 68 + i * 26
+        cy = 458
+        draw.ellipse(
+            (cx, cy, cx + 18, cy + 18),
+            fill=col,
+            outline=(138, 180, 248) if i == 0 else (92, 99, 112),
+            width=2,
+        )
+    draw.text((184, 456), "4 themes  \u00b7  Auto OS sync  \u00b7  Print safe", font=f_meta, fill=(150, 158, 172))
+
+    # Right hero stage: REAL Google Docs window (toolbar + ruler + workspace + page) bleeding off right/bottom
+    px, py = 626, 28
+    pw, ph = 794, 548
+
+    src_l = Image.open(light_src).convert("RGB")
+    src_d = Image.open(dark_src).convert("RGB")
+    scale = max(pw / src_l.width, ph / src_l.height)
+    nw, nh = int(round(src_l.width * scale)), int(round(src_l.height * scale))
+    light_card = src_l.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, pw, ph))
+    dark_card = src_d.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, pw, ph))
+
+    # Exact word space between "Sunrise Skies:" and "Hot Air Balloons" (raw x=877 -> local x=461 in 920px sheet)
+    split_x = px + int(round(461 * scale))
+
+    # Soft matte drop shadow
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    for step in range(10, 0, -1):
+        pad = step * 3
+        sd.rounded_rectangle(
+            (px - pad, py - pad // 2, px + pw + pad, py + ph + pad),
+            radius=14 + step,
+            fill=(0, 0, 0, int(18 * (11 - step) / 10)),
+        )
+    canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow).convert("RGB")
+    draw = ImageDraw.Draw(canvas)
+
+    combined = Image.new("RGB", (pw, ph), (31, 33, 37))
+    local_split = split_x - px
+    combined.paste(light_card.crop((0, 0, local_split, ph)), (0, 0))
+    combined.paste(dark_card.crop((local_split, 0, pw, ph)), (local_split, 0))
+
+    draw.rounded_rectangle((px - 1, py - 1, px + pw + 1, py + ph + 1), radius=15, outline=(62, 67, 78), width=1)
     mask = Image.new("L", (pw, ph), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=11, fill=255)
-    canvas.paste(ed_resized, (rx, ry), mask)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=14, fill=255)
+    canvas.paste(combined, (px, py), mask)
+
+    # High-contrast vertical split divider + sleek slider handle in open blue sky
+    draw.line((split_x + 2, py, split_x + 2, H), fill=(18, 20, 24), width=2)
+    draw.line((split_x, py, split_x, H), fill=(242, 245, 250), width=3)
+    ky, kr = 446, 16
+    draw.ellipse((split_x - kr - 2, ky - kr - 2, split_x + kr + 2, ky + kr + 2), fill=(18, 20, 24))
+    draw.ellipse((split_x - kr, ky - kr, split_x + kr, ky + kr), fill=(24, 26, 31), outline=(242, 245, 250), width=3)
+    draw.polygon([(split_x - 8, ky), (split_x - 3, ky - 5), (split_x - 3, ky + 5)], fill=(242, 245, 250))
+    draw.polygon([(split_x + 8, ky), (split_x + 3, ky - 5), (split_x + 3, ky + 5)], fill=(242, 245, 250))
 
     return canvas
 
@@ -369,7 +419,10 @@ def main():
         STORE_DIR / "promo-small-440x280.png",
     )
     save_clean_rgb_png(
-        build_promo_marquee_1400x560(SCREENSHOTS_DIR / "docs-editor-dark.png"),
+        build_promo_marquee_1400x560(
+            SCREENSHOTS_DIR / "docs-split-light.png",
+            SCREENSHOTS_DIR / "docs-split-dark.png",
+        ),
         STORE_DIR / "promo-marquee-1400x560.png",
     )
 
