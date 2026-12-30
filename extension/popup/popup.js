@@ -57,10 +57,26 @@ for(const b of modeBtns)b.addEventListener('click',()=>setMode(b.dataset.mode));
 for(const b of btns)b.addEventListener('click',()=>{const preset=normPre(b.dataset.preset);render({enabled:cur.enabled,mode:cur.mode,preset,lightPage:cur.lightPage,dimImages:cur.dimImages});if(st)st.set({preset});});
 if(lpBtn)lpBtn.addEventListener('click',()=>{const lightPage=!cur.lightPage;render({enabled:cur.enabled,mode:cur.mode,preset:cur.preset,lightPage,dimImages:cur.dimImages});if(st)st.set({lightPage});});
 if(diBtn)diBtn.addEventListener('click',()=>{const dimImages=!cur.dimImages;render({enabled:cur.enabled,mode:cur.mode,preset:cur.preset,lightPage:cur.lightPage,dimImages});if(st)st.set({dimImages});});
+function copyFallback(){
+  let ta=null,ok=false;
+  try{
+    ta=document.createElement('textarea');
+    ta.value=SC_URL;
+    ta.setAttribute('readonly','');
+    ta.style.position='fixed';
+    ta.style.opacity='0';
+    document.body.appendChild(ta);
+    ta.select();
+    ok=typeof document.execCommand==='function'&&document.execCommand('copy');
+  }catch(_e){}finally{if(ta&&ta.parentNode)ta.remove();}
+  if(ok)showCopied();
+}
+
 if(scEl)scEl.addEventListener('click',()=>{
   if(typeof navigator!=='undefined'&&navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
-    navigator.clipboard.writeText(SC_URL).then(showCopied,()=>{});
+    try{Promise.resolve(navigator.clipboard.writeText(SC_URL)).then(showCopied,copyFallback);return;}catch(_e){}
   }
+  copyFallback();
 });
 
 if(mql){

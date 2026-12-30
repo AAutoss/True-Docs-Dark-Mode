@@ -1705,3 +1705,160 @@ describe('canvas-engine: Keep Page White & Dim Bright Images', () => {
     assert.ok(whitePaperDraw && !String(whitePaperDraw.filter).includes('brightness(0.86)'));
   });
 });
+
+describe('canvas-engine: Third-Party Proxy getContext Compatibility (Grammarly / Chromium Extensions)', () => {
+  function installBlinkBrandCheck(HTMLCanvasCtor, CanvasCtx2DCtor) {
+    // Emulate real Blink C++ CanvasRenderingContext2D brand check that throws Illegal invocation on Proxy receivers
+    const realInstances = new WeakSet();
+    const origGetCtx = HTMLCanvasCtor.prototype.getContext;
+    HTMLCanvasCtor.prototype.getContext = function (...args) {
+      const ctx = origGetCtx.apply(this, args);
+      if (ctx && args[0] === '2d') realInstances.add(ctx);
+      return ctx;
+    };
+    for (const m of ['save', 'restore', 'clearRect', 'fillRect', 'fillText', 'drawImage']) {
+      const fn = CanvasCtx2DCtor.prototype[m];
+      if (typeof fn !== 'function') continue;
+      CanvasCtx2DCtor.prototype[m] = function (...args) {
+        if (!realInstances.has(this)) throw new TypeError('Illegal invocation');
+        return fn.apply(this, args);
+      };
+    }
+  }
+
+  function installGrammarlyGetContextProxy(HTMLCanvasCtor) {
+    const prevGetCtx = HTMLCanvasCtor.prototype.getContext;
+    const proxyMap = new WeakMap();
+    HTMLCanvasCtor.prototype.getContext = function (...args) {
+      const raw = prevGetCtx.apply(this, args);
+      if (!raw || args[0] !== '2d') return raw;
+      if (proxyMap.has(raw)) return proxyMap.get(raw);
+      const px = new Proxy(raw, {
+        get(target, prop) {
+          const val = target[prop];
+          return typeof val === 'function' ? (...a) => val.apply(target, a) : val;
+        },
+        set(target, prop, value) {
+          target[prop] = value;
+          return true;
+        },
+      });
+      proxyMap.set(raw, px);
+      return px;
+    };
+  }
+
+  it('replays dark toggle, Keep Page White, and Dim Images when Grammarly Proxy wraps getContext AFTER canvas-engine loads', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    installBlinkBrandCheck(env.MockHTMLCanvasElement, env.vmContext.CanvasRenderingContext2D);
+    env.loadScripts();
+
+    // Simulate Grammarly wrapping getContext AFTER True Docs loaded at document_start
+    installGrammarlyGetContextProxy(env.MockHTMLCanvasElement);
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 1143,
+      height: 1479,
+    });
+    const proxyCtx = canvas.getContext('2d');
+    // Confirm the proxy itself throws Illegal invocation on native save (exact Vivaldi + Grammarly condition)
+    assert.throws(() => env.vmContext.CanvasRenderingContext2D.prototype.save.call(proxyCtx), /Illegal invocation/);
+
+    const photo = { tagName: 'IMG', width: 600, height: 400 };
+    proxyCtx.fillStyle = '#ffffff';
+    proxyCtx.fillRect(0, 0, 1143, 1479);
+    proxyCtx.fillStyle = '#000000';
+    proxyCtx.fillText('Grammarly compatible text', 40, 80);
+    proxyCtx.drawImage(photo, 40, 120);
+
+    // Toggle Keep Page White -> must replay without Illegal invocation!
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '1';
+    const whiteRect = env.nativeCalls.find((c) => c.op === 'fillRect');
+    const blackText = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'Grammarly compatible text');
+    assert.ok(whiteRect && blackText, 'Keep Page White must replay through unproxied ctx');
+    assert.equal(whiteRect.fillStyle.toLowerCase(), '#ffffff');
+    assert.equal(blackText.fillStyle.toLowerCase(), '#000000');
+
+    // Switch back to dark + enable Dim Images -> must dim drawImage cleanly!
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '0';
+    env.documentElement.dataset.gddmDimImages = '1';
+    const dimmed = env.nativeCalls.filter((c) => c.op === 'drawImage').at(-1);
+    assert.ok(dimmed && dimmed.filter.includes('brightness(0.86)'), 'Dim bright images must replay through unproxied ctx');
+  });
+
+  it('replays cleanly even when Grammarly Proxy wrapped getContext BEFORE canvas-engine loaded', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    installBlinkBrandCheck(env.MockHTMLCanvasElement, env.vmContext.CanvasRenderingContext2D);
+
+    // Simulate Grammarly loading FIRST (before canvas-engine captures origGetContext!)
+    installGrammarlyGetContextProxy(env.MockHTMLCanvasElement);
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 1143,
+      height: 1479,
+    });
+    const proxyCtx = canvas.getContext('2d');
+    proxyCtx.fillStyle = '#ffffff';
+    proxyCtx.fillRect(0, 0, 1143, 1479);
+    proxyCtx.fillStyle = '#000000';
+    proxyCtx.fillText('Loaded after Grammarly', 40, 80);
+
+    // Toggle Keep Page White -> must use captured tile.ctxRef (real unproxied ctx) without Illegal invocation!
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '1';
+    const whiteRect = env.nativeCalls.find((c) => c.op === 'fillRect');
+    assert.ok(whiteRect, 'Replay must succeed via captured tile.ctxRef even when Grammarly loaded first');
+    assert.equal(whiteRect.fillStyle.toLowerCase(), '#ffffff');
+
+    // Toggle Dark Mode off -> must also replay cleanly!
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '0';
+    env.documentElement.dataset.gddmEnabled = '0';
+    const lightOffRect = env.nativeCalls.filter((c) => c.op === 'fillRect').at(-1);
+    assert.equal(lightOffRect.fillStyle.toLowerCase(), '#ffffff');
+  });
+
+  it('aborts replay before clearRect when a recorded ImageBitmap has been closed (width/height 0)', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    class MockImageBitmap {
+      constructor(w, h) {
+        this.width = w;
+        this.height = h;
+      }
+      close() {
+        this.width = 0;
+        this.height = 0;
+      }
+    }
+    env.vmContext.ImageBitmap = MockImageBitmap;
+    env.loadScripts();
+
+    let resizeCount = 0;
+    env.vmContext.addEventListener('resize', () => { resizeCount += 1; });
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 600,
+    });
+    const ctx = canvas.getContext('2d');
+    const bmp = new MockImageBitmap(400, 300);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 800, 600);
+    ctx.drawImage(bmp, 20, 20);
+
+    // Close the ImageBitmap before toggling dark mode
+    bmp.close();
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+
+    const clears = env.nativeCalls.filter((c) => c.op === 'clearRect');
+    assert.equal(clears.length, 0, 'Replay must abort before clearRect on closed ImageBitmap');
+    assert.ok(resizeCount >= 1, 'Fallback nudge should trigger on unreplayable closed ImageBitmap');
+  });
+});
