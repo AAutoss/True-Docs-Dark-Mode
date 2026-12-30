@@ -324,7 +324,7 @@ body {{
 .card-oled .card-head {{ background: #07080a; color: #ffffff; }}
 
 .popup-wrap {{
-  position: absolute; right: 56px; top: 138px; width: 326px; z-index: 10;
+  position: absolute; right: 56px; top: 104px; width: 302px; z-index: 10;
   border-radius: 18px; overflow: hidden;
   box-shadow:
     0 38px 96px rgba(0,0,0,0.72),

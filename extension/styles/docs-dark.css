@@ -178,6 +178,8 @@ input.docs-omnibox-input,.assisted-actions-toolbar-omnibox,#docs-toolbar-wrapper
 :root[data-gddm-enabled="1"] ::-webkit-scrollbar-thumb{background:var(--gddm-border);border-radius:8px;border:4px solid transparent;background-clip:padding-box}
 :root[data-gddm-enabled="1"] ::-webkit-scrollbar-thumb:hover{background:var(--gddm-text-secondary)}
 :root[data-gddm-enabled="1"] ::-webkit-scrollbar-corner{background:var(--gddm-bg-workspace)}
+:root[data-gddm-enabled="1"][data-gddm-light-page="1"] :is(.kix-page-paginated,.kix-page,.kix-page-content-wrapper,.kix-pageless-content,.kix-appview-editor.kix-pageless-mode,.kix-pageless-page-content){background:#fff!important}
+:root[data-gddm-enabled="1"][data-gddm-light-page="1"] :is(#kix-current-user-cursor-caret,.kix-cursor-caret:not([style*="border-color"]),.kix-cursor-caret[style*="border-color: rgb(0, 0, 0)"],.kix-cursor-caret[style*="border-color:rgb(0,0,0)"],.kix-cursor-caret[style*="border-color: #000"],.kix-cursor-caret[style*="border-color:#000"],.kix-cursor-caret[style*="border-color: black"]){border-color:#202124!important}
 }
 
 /* Print Safety Override */

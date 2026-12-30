@@ -63,7 +63,7 @@ function installCanvasEngine(env) {
   const CSSStyleSheetCtor = getCtor('CSSStyleSheet', typeof CSSStyleSheet !== 'undefined' ? CSSStyleSheet : null);
   const Path2DCtor = getCtor('Path2D', typeof Path2D !== 'undefined' ? Path2D : null);
 
-  let currentEnabled = false, currentPreset = 'charcoal', isPrinting = false, isReplaying = false;
+  let currentEnabled = false, currentPreset = 'charcoal', currentLightPage = false, currentDimImages = false, isPrinting = false, isReplaying = false;
   const ctxStates = new WeakMap(), bypassCtx = new WeakSet(), tileLogs = new WeakMap();
   const kixCache = new WeakMap(), canvasGen = new WeakMap(), activeTiles = new Set();
 
@@ -74,14 +74,21 @@ function installCanvasEngine(env) {
 
   function syncStateFromDom() {
     const root = doc && doc.documentElement;
-    if (!root) { currentEnabled = false; currentPreset = 'charcoal'; return; }
-    const en = typeof root.getAttribute === 'function' ? root.getAttribute('data-gddm-enabled') : root.dataset && root.dataset.gddmEnabled;
-    const pr = typeof root.getAttribute === 'function' ? root.getAttribute('data-gddm-preset') : root.dataset && root.dataset.gddmPreset;
+    if (!root) { currentEnabled = false; currentPreset = 'charcoal'; currentLightPage = false; currentDimImages = false; return; }
+    const getA = (a, k) => (typeof root.getAttribute === 'function' ? root.getAttribute(a) : root.dataset && root.dataset[k]);
+    const en = getA('data-gddm-enabled', 'gddmEnabled');
+    const pr = getA('data-gddm-preset', 'gddmPreset');
+    const lp = getA('data-gddm-light-page', 'gddmLightPage');
+    const di = getA('data-gddm-dim-images', 'gddmDimImages');
     currentEnabled = VALID_ENABLED.has(en) && en === '1';
     currentPreset = VALID_PRESETS.has(pr) ? pr : 'charcoal';
+    currentLightPage = lp === '1';
+    currentDimImages = di === '1';
   }
 
   const isDarkActive = () => currentEnabled && !isPrinting;
+  const isCanvasDarkActive = () => currentEnabled && !isPrinting && !currentLightPage;
+  const isImageDimActive = () => currentEnabled && !isPrinting && !currentLightPage && currentDimImages;
 
   function isKixCanvas(canvas) {
     if (!canvas) return false;
@@ -254,7 +261,7 @@ function installCanvasEngine(env) {
     if (!isReplaying && isKixCanvas(ctx.canvas)) pushTileOp(getOrCreateTileLog(ctx.canvas), ctx, st, op);
   }
 
-  const runtime = { ce, ctxStates, bypassCtx, isDarkActive, getPreset: () => currentPreset, isKixCanvas, recordOp, pushTileOp, clearTileLog, getOrCreateTileLog, isReplaying: () => isReplaying, isOpaqueFill, getCssScale, captureMatrix, getTransformedRectCoverage, classifyDimensions, classifyFillPath, isVolatileSource, makeWeakRef, snapshotStyleProps };
+  const runtime = { ce, ctxStates, bypassCtx, isDarkActive, isCanvasDarkActive, isImageDimActive, getPreset: () => currentPreset, isKixCanvas, recordOp, pushTileOp, clearTileLog, getOrCreateTileLog, isReplaying: () => isReplaying, isOpaqueFill, getCssScale, captureMatrix, getTransformedRectCoverage, classifyDimensions, classifyFillPath, isVolatileSource, makeWeakRef, snapshotStyleProps };
 
   function patchContextPrototype(proto) {
     if (!proto) return null;
@@ -305,7 +312,7 @@ function installCanvasEngine(env) {
     for (let i = 0; i < methods.length; i++) if (typeof proto[methods[i]] === 'function') orig[methods[i]] = proto[methods[i]];
 
     function withTransformedStyle(ctx, isKix, isStroke, raw, role, drawCall) {
-      if (!isKix || !rt.isDarkActive() || typeof raw !== 'string') return drawCall();
+      if (!isKix || !rt.isCanvasDarkActive() || typeof raw !== 'string') return drawCall();
       const tr = rt.ce.transformColor(raw, role, rt.getPreset());
       if (tr === raw) return drawCall();
       const set = isStroke ? strokeAcc.origSet : fillAcc.origSet;
@@ -442,13 +449,19 @@ function installCanvasEngine(env) {
     };
 
     if (orig.drawImage) proto.drawImage = function (...args) {
-      if (!rt.isReplaying() && rt.isKixCanvas(this.canvas)) {
+      const isKix = rt.isKixCanvas(this.canvas);
+      if (!rt.isReplaying() && isKix) {
         const t = rt.getOrCreateTileLog(this.canvas);
         if (rt.isVolatileSource(args[0])) t.hasVolatileSource = true;
         if (!t.overflow) {
           const st = getState(this);
           rt.pushTileOp(t, this, st, { type: 'drawImage', sourceRef: rt.makeWeakRef(args[0]), matrix: rt.captureMatrix(this, st), snap: rt.snapshotStyleProps(this, st, 4), rest: args.slice(1) });
         }
+      }
+      if (isKix && rt.isImageDimActive()) {
+        const prev = this.filter;
+        try { this.filter = prev && prev !== 'none' ? prev + ' brightness(0.86)' : 'brightness(0.86)'; } catch (_) {}
+        try { return orig.drawImage.apply(this, args); } finally { try { this.filter = prev !== undefined ? prev : 'none'; } catch (_) {} }
       }
       return orig.drawImage.apply(this, args);
     };
@@ -615,7 +628,7 @@ function installCanvasEngine(env) {
       if (orig.clearRect) orig.clearRect.call(ctx, 0, 0, canvas.width, canvas.height);
       applyMat(tile.initialMatrix);
 
-      const dark = isDarkActive();
+      const dark = isCanvasDarkActive(), dimImg = isImageDimActive();
       for (let i = 0; i < ops.length; i++) {
         const op = ops[i];
         if (op.type === 'call') {
@@ -642,7 +655,11 @@ function installCanvasEngine(env) {
           if (op.type === 'drawImage') {
             const src = op.sourceRef.deref();
             if (!src) return false;
-            if (orig.drawImage) orig.drawImage.apply(ctx, [src].concat(op.rest));
+            if (dimImg && orig.drawImage) {
+              const prev = ctx.filter;
+              try { ctx.filter = prev && prev !== 'none' ? prev + ' brightness(0.86)' : 'brightness(0.86)'; } catch (_) {}
+              try { orig.drawImage.apply(ctx, [src].concat(op.rest)); } finally { try { ctx.filter = prev !== undefined ? prev : 'none'; } catch (_) {} }
+            } else if (orig.drawImage) orig.drawImage.apply(ctx, [src].concat(op.rest));
           } else if (op.type === 'draw') {
             const raw = op.rawStyle;
             const applied = dark && typeof raw === 'string' ? ce.transformColor(raw, op.role, currentPreset) : raw;
@@ -697,15 +714,15 @@ function installCanvasEngine(env) {
   let observer = null;
   if (MutationObserverCtor && doc && doc.documentElement) {
     observer = new MutationObserverCtor(() => {
-      const pe = currentEnabled, pp = currentPreset;
+      const pe = currentEnabled, pp = currentPreset, pl = currentLightPage, pd = currentDimImages;
       syncStateFromDom();
-      if (currentEnabled !== pe || currentPreset !== pp) {
+      if (currentEnabled !== pe || currentPreset !== pp || currentLightPage !== pl || currentDimImages !== pd) {
         updateShadowStyles();
         if (shadowRoots.size === 0) scanExistingShadowRoots();
         replayAllActiveTiles();
       }
     });
-    observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-gddm-enabled', 'data-gddm-preset'] });
+    observer.observe(doc.documentElement, { attributes: true, attributeFilter: ['data-gddm-enabled', 'data-gddm-preset', 'data-gddm-light-page', 'data-gddm-dim-images'] });
   }
 
   const setPrinting = (next) => { if (next !== isPrinting) { isPrinting = next; updateShadowStyles(); replayAllActiveTiles(); } };
@@ -736,7 +753,7 @@ function installCanvasEngine(env) {
 
   const instance = {
     isDarkActive, isKixCanvas, replayAllActiveTiles,
-    getStateForTest: () => ({ enabled: currentEnabled, preset: currentPreset, isPrinting, activeTileCount: activeTiles.size, shadowRootCount: shadowRoots.size }),
+    getStateForTest: () => ({ enabled: currentEnabled, preset: currentPreset, lightPage: currentLightPage, dimImages: currentDimImages, isPrinting, activeTileCount: activeTiles.size, shadowRootCount: shadowRoots.size }),
     getTileLogForTest: (c) => tileLogs.get(c),
     getShadowSheetTextForTest: () => shadowText,
     getShadowSheetForTest: () => sharedSheet,
