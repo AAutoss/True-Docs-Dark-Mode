@@ -258,10 +258,10 @@ def build_promo_small_440x280(light_src: pathlib.Path, dark_src: pathlib.Path) -
     canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow_layer).convert("RGB")
     draw = ImageDraw.Draw(canvas)
 
-    # Aspect-preserving scale of real Light & Dark Google Docs screenshots (crop x=66..end -> 854x900 for small tile)
+    # Aspect-preserving scale of real Light & Dark Google Docs screenshots (crop x=66..920 -> 854x894 for small tile)
     def fit_real_doc(path: pathlib.Path) -> Image.Image:
         src = Image.open(path).convert("RGB")
-        src = src.crop((66, 0, src.width, src.height))
+        src = src.crop((66, 0, 920, src.height))
         scale = max(pw / src.width, ph / src.height)
         nw, nh = int(round(src.width * scale)), int(round(src.height * scale))
         resized = src.resize((nw, nh), Image.Resampling.LANCZOS)
@@ -317,8 +317,8 @@ def build_promo_marquee_1400x560(light_src: pathlib.Path, dark_src: pathlib.Path
     draw.text((68, 152), "True Docs", font=f_title, fill=(246, 248, 250))
     draw.text((68, 224), "Dark Mode", font=f_title, fill=(138, 180, 248))
 
-    draw.text((68, 326), "Clean dark pages. Real image colors.", font=f_sub, fill=(184, 190, 200))
-    draw.text((68, 360), "Instant switching. 100% local.", font=f_sub, fill=(154, 162, 176))
+    draw.text((68, 326), "Clean dark pages. Real image colors.", font=f_sub, fill=(196, 202, 212))
+    draw.text((68, 360), "Instant switching. 100% local.", font=f_sub, fill=(144, 152, 166))
 
     # Quiet 4-theme swatch row + concise feature metadata (zero pill clutter)
     dots = [(30, 31, 34), (24, 30, 39), (19, 20, 24), (0, 0, 0)]
@@ -333,9 +333,9 @@ def build_promo_marquee_1400x560(light_src: pathlib.Path, dark_src: pathlib.Path
         )
     draw.text((184, 456), "4 themes  \u00b7  Auto OS sync  \u00b7  Print safe", font=f_meta, fill=(150, 158, 172))
 
-    # Right hero stage: REAL Google Docs window (toolbar + ruler + workspace + page) bleeding off right/bottom
-    px, py = 626, 28
-    pw, ph = 794, 548
+    # Right hero stage: full complete Google Docs page (uncut lines + full balloons) bleeding off right/bottom
+    px, py = 592, 26
+    pw, ph = 828, 550
 
     src_l = Image.open(light_src).convert("RGB")
     src_d = Image.open(dark_src).convert("RGB")
@@ -344,7 +344,7 @@ def build_promo_marquee_1400x560(light_src: pathlib.Path, dark_src: pathlib.Path
     light_card = src_l.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, pw, ph))
     dark_card = src_d.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, pw, ph))
 
-    # Exact word space between "Sunrise Skies:" and "Hot Air Balloons" (raw x=877 -> local x=461 in 920px sheet)
+    # Exact word space between "Sunrise Skies:" and "Hot Air Balloons" (raw x=877 -> local x=461 in 1124px sheet)
     split_x = px + int(round(461 * scale))
 
     # Soft matte drop shadow
@@ -373,11 +373,11 @@ def build_promo_marquee_1400x560(light_src: pathlib.Path, dark_src: pathlib.Path
     # High-contrast vertical split divider + sleek slider handle in open blue sky
     draw.line((split_x + 2, py, split_x + 2, H), fill=(18, 20, 24), width=2)
     draw.line((split_x, py, split_x, H), fill=(242, 245, 250), width=3)
-    ky, kr = 446, 16
+    ky, kr = 416, 15
     draw.ellipse((split_x - kr - 2, ky - kr - 2, split_x + kr + 2, ky + kr + 2), fill=(18, 20, 24))
     draw.ellipse((split_x - kr, ky - kr, split_x + kr, ky + kr), fill=(24, 26, 31), outline=(242, 245, 250), width=3)
-    draw.polygon([(split_x - 8, ky), (split_x - 3, ky - 5), (split_x - 3, ky + 5)], fill=(242, 245, 250))
-    draw.polygon([(split_x + 8, ky), (split_x + 3, ky - 5), (split_x + 3, ky + 5)], fill=(242, 245, 250))
+    draw.polygon([(split_x - 7, ky), (split_x - 2, ky - 4), (split_x - 2, ky + 4)], fill=(242, 245, 250))
+    draw.polygon([(split_x + 7, ky), (split_x + 2, ky - 4), (split_x + 2, ky + 4)], fill=(242, 245, 250))
 
     return canvas
 
