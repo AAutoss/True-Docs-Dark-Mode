@@ -37,7 +37,7 @@ WHAT MAKES IT DIFFERENT
   * Midnight: Deep obsidian (#131418 page / #0a0b0d workspace)
   * OLED: True pure black (#000000 page / #000000 workspace)
 - Smart Appearance Mode (On / Auto / Off): Toggle manually or pick Auto to follow your OS Light and Dark theme automatically.
-- Complete 2026 Google Docs UI Support: Pages & Pageless views, toolbars, Document Tabs, rulers, comments, dialogs, menus, right companion sidebar, and Gemini UI controls.
+- Complete 2027 Google Docs UI Support: Pages & Pageless views, toolbars, Document Tabs, rulers, comments, dialogs, menus, right companion sidebar, and Gemini UI controls.
 - Instant Switching & Custom Shortcut: Press Alt+Shift+D anytime (customizable at chrome://extensions/shortcuts) to switch instantly with zero page reload.
 - Print & Save as PDF Safe: Automatically restores original light colors during printing or PDF export so your exported docs always look right.
 
@@ -60,9 +60,10 @@ All files below are 24-bit RGB PNGs (no alpha channel) with all non-critical met
 | Dashboard Slot | File | Dimensions |
 | :-- | :-- | :-- |
 | Store Icon | `extension/icons/icon128.png` | `128x128` |
-| Screenshot 1 (Editor) | `docs/store/screenshot-editor-1280x800.png` | `1280x800` |
-| Screenshot 2 (Controls & Themes) | `docs/store/screenshot-popup-1280x800.png` | `1280x800` |
-| Screenshot 3 (Docs Home) | `docs/store/screenshot-home-1280x800.png` | `1280x800` |
+| Screenshot 1 (Before/After Split) | `docs/store/screenshot-editor-1280x800.png` | `1280x800` |
+| Screenshot 2 (Tables, Highlights & Emojis) | `docs/store/screenshot-formatting-1280x800.png` | `1280x800` |
+| Screenshot 3 (4 Themes + Popup Controls) | `docs/store/screenshot-popup-1280x800.png` | `1280x800` |
+| Screenshot 4 (2027 UI & 100% Local OLED) | `docs/store/screenshot-home-1280x800.png` | `1280x800` |
 | Small Promo Tile (Required) | `docs/store/promo-small-440x280.png` | `440x280` |
 | Marquee Promo Tile (Optional) | `docs/store/promo-marquee-1400x560.png` | `1400x560` |
 
