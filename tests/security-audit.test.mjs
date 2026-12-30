@@ -223,6 +223,32 @@ describe('security-audit: Static Code & Bundle Audit', () => {
       assert.ok(css.includes(token), `docs-dark.css missing required GM3 selector/token: ${token}`);
     }
   });
+
+  it('keeps docs-dark.css free of layout-shifting box-model and scrollbar-width overrides', () => {
+    const css = fs
+      .readFileSync(path.join(extDir, 'styles/docs-dark.css'), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.doesNotMatch(
+      css,
+      /(?:^|[{;\s])border(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?(?:-(?:width|style))?\s*:/im,
+      'docs-dark.css must not override border shorthands, widths, or styles (use border-color or box-shadow to avoid toggle layout shift)'
+    );
+    assert.doesNotMatch(
+      css,
+      /(?:^|[{;\s])(?:(?:padding|margin)(?:-(?:top|right|bottom|left|inline|block)(?:-(?:start|end))?)?|box-sizing)\s*:/im,
+      'docs-dark.css must not override padding, margin, or box-sizing on toggle'
+    );
+    assert.doesNotMatch(
+      css,
+      /::-webkit-scrollbar(?![-\w])[^{]*\{(?:[^}]*[;\s])?(?:(?:min|max)-)?(?:width|height)\s*:/im,
+      'docs-dark.css must not override webkit scrollbar width/height on toggle'
+    );
+    assert.doesNotMatch(
+      css,
+      /(?:^|[{;\s])scrollbar-width\s*:/im,
+      'docs-dark.css must not override scrollbar-width on toggle'
+    );
+  });
 });
 
 describe('security-audit: Repository Hygiene & Open-Source Release Files', () => {
