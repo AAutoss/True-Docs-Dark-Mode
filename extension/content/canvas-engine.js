@@ -58,14 +58,17 @@ function installCanvasEngine(env) {
   const OffscreenCtx2D = getCtor('OffscreenCanvasRenderingContext2D', typeof OffscreenCanvasRenderingContext2D !== 'undefined' ? OffscreenCanvasRenderingContext2D : null);
   const HTMLCanvasCtor = getCtor('HTMLCanvasElement', typeof HTMLCanvasElement !== 'undefined' ? HTMLCanvasElement : null);
   const OffscreenCanvasCtor = getCtor('OffscreenCanvas', typeof OffscreenCanvas !== 'undefined' ? OffscreenCanvas : null);
+  const ImageBitmapCtor = getCtor('ImageBitmap', typeof ImageBitmap !== 'undefined' ? ImageBitmap : null);
   const MutationObserverCtor = getCtor('MutationObserver', typeof MutationObserver !== 'undefined' ? MutationObserver : null);
   const ElementCtor = getCtor('Element', typeof Element !== 'undefined' ? Element : null);
   const CSSStyleSheetCtor = getCtor('CSSStyleSheet', typeof CSSStyleSheet !== 'undefined' ? CSSStyleSheet : null);
   const Path2DCtor = getCtor('Path2D', typeof Path2D !== 'undefined' ? Path2D : null);
+  const origGetContext = HTMLCanvasCtor && HTMLCanvasCtor.prototype && typeof HTMLCanvasCtor.prototype.getContext === 'function' ? HTMLCanvasCtor.prototype.getContext : null;
 
   let currentEnabled = false, currentPreset = 'charcoal', currentLightPage = false, currentDimImages = false, isPrinting = false, isReplaying = false;
   const ctxStates = new WeakMap(), bypassCtx = new WeakSet(), tileLogs = new WeakMap();
   const kixCache = new WeakMap(), canvasGen = new WeakMap(), activeTiles = new Set();
+  const validReplayCtx = new WeakSet(), invalidReplayCtx = new WeakSet();
 
   function makeWeakRef(obj) {
     const C = (win && typeof win.WeakRef === 'function' && win.WeakRef) || (typeof WeakRef === 'function' ? WeakRef : null);
@@ -126,7 +129,7 @@ function installCanvasEngine(env) {
   function getOrCreateTileLog(canvas) {
     let tile = tileLogs.get(canvas);
     if (!tile) {
-      tile = { ops: [], overflow: false, hasVolatileSource: false, wasConnected: Boolean(canvas.isConnected), initialMatrix: null, ref: makeWeakRef(canvas) };
+      tile = { ops: [], overflow: false, hasVolatileSource: false, wasConnected: Boolean(canvas.isConnected), initialMatrix: null, ref: makeWeakRef(canvas), ctxRef: null };
       tileLogs.set(canvas, tile);
     } else if (canvas.isConnected) tile.wasConnected = true;
     if (!activeTiles.has(tile.ref)) {
@@ -134,6 +137,36 @@ function installCanvasEngine(env) {
       if (activeTiles.size > MAX_ACTIVE_TILES) pruneActiveTiles();
     }
     return tile;
+  }
+
+  function findHooks(ctx) {
+    if (!ctx || typeof ctx !== 'object') return null;
+    try {
+      let p = Object.getPrototypeOf(ctx);
+      while (p) {
+        const h = patchedProtos.get(p);
+        if (h) return h;
+        p = Object.getPrototypeOf(p);
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  function isUsableReplayCtx(ctx, hooks) {
+    if (!ctx || !hooks) return false;
+    if (validReplayCtx.has(ctx)) return true;
+    if (invalidReplayCtx.has(ctx)) return false;
+    try {
+      if (hooks.orig.save && hooks.orig.restore) {
+        hooks.orig.save.call(ctx);
+        hooks.orig.restore.call(ctx);
+      }
+      validReplayCtx.add(ctx);
+      return true;
+    } catch (_) {
+      invalidReplayCtx.add(ctx);
+      return false;
+    }
   }
 
   function captureMatrix(ctx, st) {
@@ -251,6 +284,10 @@ function installCanvasEngine(env) {
   }
 
   function pushTileOp(tile, ctx, st, op) {
+    if (ctx && (!tile.ctxRef || !tile.ctxRef.deref())) {
+      const h = findHooks(ctx);
+      if (h && isUsableReplayCtx(ctx, h)) tile.ctxRef = makeWeakRef(ctx);
+    }
     if (tile.overflow) return;
     if (tile.ops.length === 0 && tile.initialMatrix === null) tile.initialMatrix = captureMatrix(ctx, st);
     if (tile.ops.length >= MAX_OPS_PER_TILE) { tile.overflow = true; tile.ops.length = 0; return; }
@@ -602,18 +639,48 @@ function installCanvasEngine(env) {
 
   const isDetachedPermittedTile = (c, tile) => c.isConnected || (!(tile && tile.wasConnected) && Boolean(c.classList && typeof c.classList.contains === 'function' && c.classList.contains('kix-canvas-tile-content')));
 
+  function resolveReplayCtx(canvas, tile) {
+    let direct = null;
+    try { direct = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null; } catch (_) { return null; }
+    if (!direct) return null;
+    const directHooks = findHooks(direct);
+    if (!directHooks) return null;
+    if (isUsableReplayCtx(direct, directHooks)) {
+      tile.ctxRef = makeWeakRef(direct);
+      return { ctx: direct, hooks: directHooks };
+    }
+    // Proxy-wrapped context (e.g. Grammarly) failed native brand check: try cached real ctx first, then origGetContext
+    const cached = tile.ctxRef && tile.ctxRef.deref();
+    if (cached && cached !== direct) {
+      const ch = findHooks(cached);
+      if (ch && isUsableReplayCtx(cached, ch)) return { ctx: cached, hooks: ch };
+    }
+    if (origGetContext) {
+      let c = null;
+      try { c = origGetContext.call(canvas, '2d'); } catch (_) { c = null; }
+      if (c && c !== direct && c !== cached) {
+        const oh = findHooks(c);
+        if (oh && isUsableReplayCtx(c, oh)) { tile.ctxRef = makeWeakRef(c); return { ctx: c, hooks: oh }; }
+      }
+    }
+    return null;
+  }
+
   function replayTile(canvas) {
     const tile = tileLogs.get(canvas);
     if (!tile || tile.overflow || tile.hasVolatileSource || !isDetachedPermittedTile(canvas, tile)) return false;
     if (!canvas.width || !canvas.height || tile.ops.length === 0) return true;
     const ops = tile.ops;
-    for (let i = 0; i < ops.length; i++) if (ops[i].type === 'drawImage' && !ops[i].sourceRef.deref()) return false;
+    for (let i = 0; i < ops.length; i++) {
+      if (ops[i].type === 'drawImage') {
+        const s = ops[i].sourceRef.deref();
+        if (!s || (ImageBitmapCtor && s instanceof ImageBitmapCtor && (!s.width || !s.height))) return false;
+      }
+    }
 
-    let ctx = null;
-    try { ctx = typeof canvas.getContext === 'function' ? canvas.getContext('2d') : null; } catch (_) { return false; }
-    if (!ctx) return false;
-    const hooks = patchedProtos.get(Object.getPrototypeOf(ctx));
-    if (!hooks) return false;
+    const resolved = resolveReplayCtx(canvas, tile);
+    if (!resolved) return false;
+    const { ctx, hooks } = resolved;
 
     const { orig, origSetFill, origSetStroke, getState } = hooks;
     const st = getState(ctx), savedFill = st.fillStyle, savedStroke = st.strokeStyle;
