@@ -95,103 +95,188 @@ def crop_popup_card(src_path: pathlib.Path) -> Image.Image:
     return im.crop((0, 0, crop_w, crop_h))
 
 
-def build_framed_showcase_1280x800(
-    src_path: pathlib.Path,
-    headline: str,
-    subtitle: str,
-    pills: list[str],
+def make_matte_bg(w: int, h: int) -> Image.Image:
+    canvas = Image.new("RGB", (w, h), (15, 16, 19))
+    draw = ImageDraw.Draw(canvas)
+    for y in range(h):
+        t = y / max(1, h - 1)
+        draw.line((0, y, w, y), fill=(int(16 - 3 * t), int(17 - 3 * t), int(20 - 3 * t)))
+    return canvas
+
+
+def paste_rounded_shadow_card(
+    canvas: Image.Image,
+    card: Image.Image,
+    x: int,
+    y: int,
+    radius: int = 14,
+    outline: tuple[int, int, int] = (62, 67, 78),
 ) -> Image.Image:
-    canvas = make_gradient_bg(1280, 800)
+    W, H = canvas.size
+    pw, ph = card.size
+    shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shadow)
+    for step in range(10, 0, -1):
+        pad = step * 3
+        sd.rounded_rectangle(
+            (x - pad, y - pad // 2, x + pw + pad, y + ph + pad),
+            radius=radius + step,
+            fill=(0, 0, 0, int(18 * (11 - step) / 10)),
+        )
+    canvas = Image.alpha_composite(canvas.convert("RGBA"), shadow).convert("RGB")
+    draw = ImageDraw.Draw(canvas)
+    draw.rounded_rectangle((x - 1, y - 1, x + pw + 1, y + ph + 1), radius=radius + 1, outline=outline, width=1)
+    mask = Image.new("L", (pw, ph), 0)
+    ImageDraw.Draw(mask).rounded_rectangle((0, 0, pw - 1, ph - 1), radius=radius, fill=255)
+    canvas.paste(card, (x, y), mask)
+    return canvas
+
+
+def build_split_showcase_1280x800(light_src: pathlib.Path, dark_src: pathlib.Path) -> Image.Image:
+    canvas = make_matte_bg(1280, 800)
     draw = ImageDraw.Draw(canvas)
 
-    f_title = load_font(40, bold=True)
+    f_title = load_font(44, bold=True)
     f_sub = load_font(20, bold=False)
-    f_pill = load_font(15, bold=True)
 
+    headline = "True Dark Mode for Google Docs"
+    subtitle = "Clean dark pages and full UI. Real photo colors stay untouched."
     tw = draw.textlength(headline, font=f_title)
-    draw.text(((1280 - tw) / 2, 26), headline, font=f_title, fill=TEXT_PRIMARY)
-
+    draw.text(((1280 - tw) / 2, 32), headline, font=f_title, fill=(246, 248, 250))
     sw = draw.textlength(subtitle, font=f_sub)
-    draw.text(((1280 - sw) / 2, 78), subtitle, font=f_sub, fill=TEXT_MUTED)
+    draw.text(((1280 - sw) / 2, 90), subtitle, font=f_sub, fill=(168, 175, 188))
 
-    # Centered accent pills
-    pill_widths = [int(draw.textlength(p, font=f_pill)) + 28 for p in pills]
-    gap = 12
-    total_w = sum(pill_widths) + gap * (len(pills) - 1)
-    px = (1280 - total_w) // 2
-    for label, bw in zip(pills, pill_widths):
-        draw.rounded_rectangle((px, 118, px + bw, 150), radius=16, fill=ACCENT_BG, outline=ACCENT, width=1)
-        draw.text((px + 14, 125), label, font=f_pill, fill=ACCENT)
-        px += bw + gap
+    # Full real Google Docs Light / Dark split bleeding cleanly at bottom
+    fw, fh = 1140, 660
+    fx, fy = (1280 - fw) // 2, 148
 
-    # Framed screenshot card (16:9 exact fit -> 1056x594 centered at bottom)
-    src = Image.open(src_path).convert("RGB")
-    fw, fh = 1056, 594
-    resized = src.resize((fw, fh), Image.Resampling.LANCZOS)
-    fx, fy = (1280 - fw) // 2, 174
+    src_l = Image.open(light_src).convert("RGB")
+    src_d = Image.open(dark_src).convert("RGB")
+    scale = max(fw / src_l.width, fh / src_l.height)
+    nw, nh = int(round(src_l.width * scale)), int(round(src_l.height * scale))
+    light_card = src_l.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, fw, fh))
+    dark_card = src_d.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, fw, fh))
 
-    # Outer subtle frame border + rounded mask
-    draw.rounded_rectangle((fx - 3, fy - 3, fx + fw + 3, fy + fh + 3), radius=14, fill=BG_CARD, outline=BORDER, width=2)
-    mask = Image.new("L", (fw, fh), 0)
-    ImageDraw.Draw(mask).rounded_rectangle((0, 0, fw - 1, fh - 1), radius=11, fill=255)
-    canvas.paste(resized, (fx, fy), mask)
+    # Word space between "Sunrise Skies:" and "Hot Air Balloons" in 1880px -> 1200px showcase crop:
+    # raw x=877 -> scaled x = 877 * (1200 / 1880) * scale
+    local_split = int(round(877 * (src_l.width / 1880.0) * scale))
+    split_x = fx + local_split
+
+    combined = Image.new("RGB", (fw, fh), (30, 31, 35))
+    combined.paste(light_card.crop((0, 0, local_split, fh)), (0, 0))
+    combined.paste(dark_card.crop((local_split, 0, fw, fh)), (local_split, 0))
+
+    canvas = paste_rounded_shadow_card(canvas, combined, fx, fy, radius=14)
+    draw = ImageDraw.Draw(canvas)
+
+    # High-contrast vertical split line + monochrome slider handle in open sky
+    draw.line((split_x + 2, fy, split_x + 2, 800), fill=(18, 20, 24), width=2)
+    draw.line((split_x, fy, split_x, 800), fill=(242, 245, 250), width=3)
+    ky, kr = 560, 16
+    draw.ellipse((split_x - kr - 2, ky - kr - 2, split_x + kr + 2, ky + kr + 2), fill=(18, 20, 24))
+    draw.ellipse((split_x - kr, ky - kr, split_x + kr, ky + kr), fill=(24, 26, 31), outline=(242, 245, 250), width=3)
+    draw.polygon([(split_x - 8, ky), (split_x - 3, ky - 5), (split_x - 3, ky + 5)], fill=(242, 245, 250))
+    draw.polygon([(split_x + 8, ky), (split_x + 3, ky - 5), (split_x + 3, ky + 5)], fill=(242, 245, 250))
 
     return canvas
 
 
-def build_popup_showcase_1280x800(popup_im: Image.Image) -> Image.Image:
-    canvas = make_gradient_bg(1280, 800)
+def build_single_showcase_1280x800(
+    src_path: pathlib.Path,
+    headline: str,
+    subtitle: str,
+    footer: str | None = None,
+) -> Image.Image:
+    canvas = make_matte_bg(1280, 800)
     draw = ImageDraw.Draw(canvas)
 
-    draw.rounded_rectangle((740, 104, 1170, 696), radius=24, fill=BG_CARD, outline=BORDER, width=1)
+    f_title = load_font(44, bold=True)
+    f_sub = load_font(20, bold=False)
 
-    icon = Image.open(ICON_128).convert("RGBA").resize((72, 72), Image.Resampling.LANCZOS)
-    canvas.paste(icon, (110, 140), icon)
+    tw = draw.textlength(headline, font=f_title)
+    draw.text(((1280 - tw) / 2, 32), headline, font=f_title, fill=(246, 248, 250))
+    sw = draw.textlength(subtitle, font=f_sub)
+    draw.text(((1280 - sw) / 2, 90), subtitle, font=f_sub, fill=(168, 175, 188))
+
+    src = Image.open(src_path).convert("RGB")
+    fw = 1140 if not footer else 1080
+    fh = 660 if not footer else 592
+    fx = (1280 - fw) // 2
+    fy = 148 if not footer else 144
+
+    scale = max(fw / src.width, fh / src.height)
+    nw, nh = int(round(src.width * scale)), int(round(src.height * scale))
+    card = src.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, fw, fh))
+    canvas = paste_rounded_shadow_card(canvas, card, fx, fy, radius=14)
+
+    if footer:
+        draw = ImageDraw.Draw(canvas)
+        f_foot = load_font(16, bold=False)
+        ftw = draw.textlength(footer, font=f_foot)
+        draw.text(((1280 - ftw) / 2, 756), footer, font=f_foot, fill=(144, 152, 166))
+
+    return canvas
+
+
+def build_popup_showcase_1280x800(
+    charcoal_src: pathlib.Path,
+    slate_src: pathlib.Path,
+    oled_src: pathlib.Path,
+    popup_im: Image.Image,
+) -> Image.Image:
+    canvas = make_matte_bg(1280, 800)
+    draw = ImageDraw.Draw(canvas)
 
     f_title = load_font(44, bold=True)
-    f_sub = load_font(22, bold=False)
-    f_item = load_font(20, bold=False)
-    f_pill = load_font(16, bold=True)
+    f_sub = load_font(20, bold=False)
+    f_tag = load_font(14, bold=True)
 
-    draw.text((110, 236), "True Docs Dark Mode", font=f_title, fill=TEXT_PRIMARY)
-    draw.text((110, 296), "4 Surface Themes + Auto OS Theme Sync", font=f_sub, fill=TEXT_MUTED)
+    headline = "4 Surface Themes + Auto OS Sync"
+    subtitle = "Charcoal, Slate, Midnight & pure OLED Black. Instant toggle with Alt+Shift+D."
+    tw = draw.textlength(headline, font=f_title)
+    draw.text(((1280 - tw) / 2, 32), headline, font=f_title, fill=(246, 248, 250))
+    sw = draw.textlength(subtitle, font=f_sub)
+    draw.text(((1280 - sw) / 2, 90), subtitle, font=f_sub, fill=(168, 175, 188))
 
-    bullets = [
-        "Charcoal, Slate, Midnight & true OLED Black (#000)",
-        "Auto mode follows OS dark and light theme",
-        "Preserves photos, charts, diagrams & emojis",
-        "Print & Save as PDF safe (auto light reset)",
-        "100% local, open-source, storage-only MV3",
-    ]
-    y = 380
-    for b in bullets:
-        draw.ellipse((114, y + 8, 124, y + 18), fill=ACCENT)
-        draw.text((140, y), b, font=f_item, fill=TEXT_PRIMARY)
-        y += 46
+    # Left/Center: 3-way real theme split (Charcoal | Slate | OLED Black) starting cleanly at formatting toolbar
+    fx, fy, fw, fh = 64, 156, 864, 588
+    # Crop from toolbar top (y=44 in 1200x694 -> raw y=69) and x=265..1015 (750x650) so Title | Inter | 24 | B I U A ... starts cleanly!
+    def prep_theme(path: pathlib.Path) -> Image.Image:
+        src = Image.open(path).convert("RGB").crop((265, 44, 1015, 694))
+        sc = max(fw / src.width, fh / src.height)
+        nw, nh = int(round(src.width * sc)), int(round(src.height * sc))
+        return src.resize((nw, nh), Image.Resampling.LANCZOS).crop((0, 0, fw, fh))
 
-    presets = [
-        ("Charcoal", (30, 31, 34)),
-        ("Slate", (24, 30, 39)),
-        ("Midnight", (19, 20, 24)),
-        ("OLED", (0, 0, 0)),
-    ]
-    px = 110
-    for name, swatch in presets:
-        tw = int(draw.textlength(name, font=f_pill))
-        bw = tw + 44
-        draw.rounded_rectangle((px, 632, px + bw, 670), radius=19, fill=BG_ELEV, outline=BORDER, width=1)
-        draw.ellipse((px + 12, 643, px + 28, 659), fill=swatch, outline=BORDER, width=1)
-        draw.text((px + 36, 641), name, font=f_pill, fill=TEXT_PRIMARY)
-        px += bw + 12
+    c_im = prep_theme(charcoal_src)
+    s_im = prep_theme(slate_src)
+    o_im = prep_theme(oled_src)
 
+    t1, t2 = 296, 584
+    tri = Image.new("RGB", (fw, fh), (15, 16, 19))
+    tri.paste(c_im.crop((0, 0, t1, fh)), (0, 0))
+    tri.paste(s_im.crop((t1, 0, t2, fh)), (t1, 0))
+    tri.paste(o_im.crop((t2, 0, fw, fh)), (t2, 0))
+
+    td = ImageDraw.Draw(tri)
+    td.line((t1, 0, t1, fh), fill=(94, 102, 118), width=2)
+    td.line((t2, 0, t2, fh), fill=(94, 102, 118), width=2)
+
+    # Subtle bottom-left theme tags inside each band
+    for band_x, label in [(14, "Charcoal"), (t1 + 14, "Slate"), (t2 + 14, "OLED Black")]:
+        lw = int(td.textlength(label, font=f_tag))
+        td.rounded_rectangle((band_x, fh - 40, band_x + lw + 20, fh - 14), radius=6, fill=(14, 15, 18), outline=(72, 78, 92), width=1)
+        td.text((band_x + 10, fh - 35), label, font=f_tag, fill=(228, 232, 238))
+
+    canvas = paste_rounded_shadow_card(canvas, tri, fx, fy, radius=14)
+
+    # Right foreground: real extension popup cleanly elevated (zero double-bezel box)
     pw, ph = popup_im.size
-    scale = min(360 / pw, 520 / ph)
+    scale = min(296 / pw, 540 / ph)
     nw, nh = round(pw * scale), round(ph * scale)
     pop_scaled = popup_im.resize((nw, nh), Image.Resampling.LANCZOS)
-    px0 = 740 + (430 - nw) // 2
-    py0 = 104 + (592 - nh) // 2
-    draw.rounded_rectangle((px0 - 2, py0 - 2, px0 + nw + 2, py0 + nh + 2), radius=14, outline=ACCENT, width=2)
-    canvas.paste(pop_scaled, (px0, py0))
+    px0 = 958 + (258 - nw) // 2
+    py0 = fy + (fh - nh) // 2
+    canvas = paste_rounded_shadow_card(canvas, pop_scaled, px0, py0, radius=14, outline=(86, 110, 148))
 
     return canvas
 
@@ -390,26 +475,37 @@ def main():
         popup_im = Image.open(SCREENSHOTS_DIR / "popup-controls.png").convert("RGB")
 
     save_clean_rgb_png(
-        build_framed_showcase_1280x800(
-            SCREENSHOTS_DIR / "docs-editor-dark.png",
-            "True Dark Mode for Google Docs",
-            "Canvas-level color math keeps photos, charts, and emojis untouched.",
-            ["Zero Image Inversion", "Instant Toggle (Alt+Shift+D)", "Print & PDF Safe"],
+        build_split_showcase_1280x800(
+            SCREENSHOTS_DIR / "docs-showcase-light.png",
+            SCREENSHOTS_DIR / "docs-showcase-charcoal.png",
         ),
         STORE_DIR / "screenshot-editor-1280x800.png",
     )
     save_clean_rgb_png(
-        build_framed_showcase_1280x800(
-            SCREENSHOTS_DIR / "docs-home-dark.png",
-            "Full 2026 Google Docs UI Coverage",
-            "Pages, Pageless, Document Tabs, Templates, Rulers & Gemini controls.",
-            ["100% Local & Offline", "Storage-Only Permission", "Open Source (Apache 2.0)"],
+        build_single_showcase_1280x800(
+            SCREENSHOTS_DIR / "docs-showcase-formatting.png",
+            "Crisp Tables, Highlights & Emojis",
+            "Smart WCAG contrast keeps headings, tables, status chips, and emojis readable.",
         ),
-        STORE_DIR / "screenshot-home-1280x800.png",
+        STORE_DIR / "screenshot-formatting-1280x800.png",
     )
     save_clean_rgb_png(
-        build_popup_showcase_1280x800(popup_im),
+        build_popup_showcase_1280x800(
+            SCREENSHOTS_DIR / "docs-showcase-charcoal.png",
+            SCREENSHOTS_DIR / "docs-showcase-slate.png",
+            SCREENSHOTS_DIR / "docs-showcase-oled.png",
+            popup_im,
+        ),
         STORE_DIR / "screenshot-popup-1280x800.png",
+    )
+    save_clean_rgb_png(
+        build_single_showcase_1280x800(
+            SCREENSHOTS_DIR / "docs-showcase-oled.png",
+            "Built for 2027 Google Docs. 100% Local.",
+            "Pages, Pageless, Document Tabs, Rulers & Gemini controls. Print & PDF safe.",
+            footer="Storage-only permission  \u00b7  Zero tracking  \u00b7  Open source (Apache 2.0)",
+        ),
+        STORE_DIR / "screenshot-home-1280x800.png",
     )
     save_clean_rgb_png(
         build_promo_small_440x280(
