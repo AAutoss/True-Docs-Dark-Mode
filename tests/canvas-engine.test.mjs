@@ -359,6 +359,7 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         op: 'drawImage',
         canvas: this.canvas,
         args,
+        filter: this.filter,
         fillStyle: rawFillStyleSlot.get(this),
         strokeStyle: rawStrokeStyleSlot.get(this),
       });
@@ -516,6 +517,8 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
       get(_t, prop) {
         if (prop === 'gddmEnabled') return attrs.get('data-gddm-enabled');
         if (prop === 'gddmPreset') return attrs.get('data-gddm-preset');
+        if (prop === 'gddmLightPage') return attrs.get('data-gddm-light-page');
+        if (prop === 'gddmDimImages') return attrs.get('data-gddm-dim-images');
         return undefined;
       },
       set(_t, prop, val) {
@@ -527,6 +530,16 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
         if (prop === 'gddmPreset') {
           attrs.set('data-gddm-preset', String(val));
           notifyObservers('data-gddm-preset');
+          return true;
+        }
+        if (prop === 'gddmLightPage') {
+          attrs.set('data-gddm-light-page', String(val));
+          notifyObservers('data-gddm-light-page');
+          return true;
+        }
+        if (prop === 'gddmDimImages') {
+          attrs.set('data-gddm-dim-images', String(val));
+          notifyObservers('data-gddm-dim-images');
           return true;
         }
         return false;
@@ -1621,5 +1634,74 @@ describe('canvas-engine: Clipped clearRect, Direct Refs, reset() & Sync Replay',
     assert.deepEqual([...strokes[0].lineDash], [4, 2]);
     assert.equal(strokes[1].shadowBlur, 0, 'Replay must reset shadowBlur back to 0 for default ops');
     assert.deepEqual([...strokes[1].lineDash], [], 'Replay must reset lineDash back to [] for solid ops');
+  });
+});
+
+describe('canvas-engine: Keep Page White & Dim Bright Images', () => {
+  it('keeps canvas in original light colors when data-gddm-light-page="1" while keeping Shadow DOM dark', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const navHost = new env.MockElement({ classes: ['navigation-widget'] });
+    const sr = navHost.attachShadow({ mode: 'open' });
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 800, 1000);
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Paper check', 20, 40);
+
+    // Enable Keep Page White -> canvas replays original light colors while shadow sheet stays dark
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '1';
+
+    const rect = env.nativeCalls.find((c) => c.op === 'fillRect');
+    const txt = env.nativeCalls.find((c) => c.op === 'fillText' && c.text === 'Paper check');
+    assert.ok(rect && txt);
+    assert.equal(rect.fillStyle.toLowerCase(), '#ffffff');
+    assert.equal(txt.fillStyle.toLowerCase(), '#000000');
+    assert.ok(sr.adoptedStyleSheets[0].cssText.includes('color-scheme:dark'), 'Shadow DOM sidebar must stay dark');
+
+    // Disable Keep Page White -> canvas replays back to dark colors
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '0';
+    const darkRect = env.nativeCalls.find((c) => c.op === 'fillRect');
+    assert.notEqual(darkRect.fillStyle.toLowerCase(), '#ffffff');
+  });
+
+  it('dims drawImage only when dark mode + dimImages are active and lightPage is off', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 600,
+    });
+    const ctx = canvas.getContext('2d');
+    const fakePhoto = { tagName: 'IMG', width: 400, height: 300 };
+
+    // Default (dimImages off): filter stays 'none'
+    ctx.filter = 'none';
+    ctx.drawImage(fakePhoto, 0, 0);
+    assert.equal(env.nativeCalls.at(-1).filter, 'none');
+
+    // Enable dimImages -> replays drawImage with brightness(0.86) and restores ctx.filter
+    env.clearCalls();
+    env.documentElement.dataset.gddmDimImages = '1';
+    const dimmedReplay = env.nativeCalls.find((c) => c.op === 'drawImage');
+    assert.ok(dimmedReplay && dimmedReplay.filter.includes('brightness(0.86)'));
+    assert.equal(ctx.filter, 'none', 'ctx.filter must be restored after dimmed drawImage');
+
+    // Enable lightPage -> images must NOT be dimmed on white paper
+    env.clearCalls();
+    env.documentElement.dataset.gddmLightPage = '1';
+    const whitePaperDraw = env.nativeCalls.find((c) => c.op === 'drawImage');
+    assert.ok(whitePaperDraw && !String(whitePaperDraw.filter).includes('brightness(0.86)'));
   });
 });

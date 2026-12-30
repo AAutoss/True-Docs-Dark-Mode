@@ -1,28 +1,33 @@
 'use strict';
 (function(){
-const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']);
-const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.querySelector('.shortcut'),modeBtns=Array.from(document.querySelectorAll('.mode-btn[data-mode]')),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local;
+const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']),SC_URL='chrome://extensions/shortcuts';
+const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.getElementById('shortcut-btn')||document.querySelector('.shortcut'),lpBtn=document.getElementById('opt-light-page'),diBtn=document.getElementById('opt-dim-images'),modeBtns=Array.from(document.querySelectorAll('.mode-btn[data-mode]')),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local;
 const mql=typeof window!=='undefined'&&typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
 const sysDark=()=>Boolean(mql&&mql.matches);
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
-let cur={enabled:DEF_ON,mode:'on',preset:DEF_PRE};
+let cur={enabled:DEF_ON,mode:'on',preset:DEF_PRE,lightPage:false,dimImages:false},curSc='Alt+Shift+D',copyTimer=null;
 
 function render(s){
   const mode=normMode(s.mode,s.enabled),pre=normPre(s.preset);
+  const lp=Boolean(s.lightPage),di=Boolean(s.dimImages);
   const effOn=mode==='auto'?sysDark():(mode==='on');
-  cur={enabled:effOn,mode,preset:pre};
+  cur={enabled:effOn,mode,preset:pre,lightPage:lp,dimImages:di};
   root.dataset.enabled=effOn?'true':'false';
   root.dataset.mode=mode;
+  root.dataset.lightPage=lp?'true':'false';
   sw.setAttribute('aria-checked',effOn?'true':'false');
   lbl.textContent=mode==='auto'?'AUTO':(effOn?'ON':'OFF');
   for(const b of modeBtns)b.setAttribute('aria-checked',b.dataset.mode===mode?'true':'false');
   for(const b of btns)b.setAttribute('aria-checked',b.dataset.preset===pre?'true':'false');
+  if(lpBtn)lpBtn.setAttribute('aria-checked',lp?'true':'false');
+  if(diBtn)diBtn.setAttribute('aria-checked',di?'true':'false');
 }
 
 function renderSc(sc){
   if(!scEl||typeof sc!=='string'||!sc.trim())return;
-  const t=sc.trim(),parts=t.includes('+')?t.split('+').map(p=>p.trim()).filter(Boolean):Array.from(t.matchAll(/[\u2325\u21E7\u2303\u2318]|[^\s\u2325\u21E7\u2303\u2318]+/g),m=>m[0]);
+  curSc=sc.trim();
+  const parts=curSc.includes('+')?curSc.split('+').map(p=>p.trim()).filter(Boolean):Array.from(curSc.matchAll(/[\u2325\u21E7\u2303\u2318]|[^\s\u2325\u21E7\u2303\u2318]+/g),m=>m[0]);
   if(!parts.length)return;
   scEl.replaceChildren();
   parts.forEach((p,i)=>{
@@ -31,30 +36,49 @@ function renderSc(sc){
   });
 }
 
+function showCopied(){
+  if(!scEl)return;
+  if(copyTimer)clearTimeout(copyTimer);
+  const msg=document.createElement('span');
+  msg.className='shortcut-copied';
+  msg.textContent='Copied URL!';
+  scEl.replaceChildren(msg);
+  copyTimer=setTimeout(()=>{copyTimer=null;renderSc(curSc);},1400);
+}
+
 function setMode(mode){
   const m=normMode(mode,cur.enabled),enabled=m==='auto'?sysDark():(m==='on');
-  render({enabled,mode:m,preset:cur.preset});
+  render({enabled,mode:m,preset:cur.preset,lightPage:cur.lightPage,dimImages:cur.dimImages});
   if(st)st.set({enabled,mode:m});
 }
 
 sw.addEventListener('click',()=>setMode(cur.enabled?'off':'on'));
 for(const b of modeBtns)b.addEventListener('click',()=>setMode(b.dataset.mode));
-for(const b of btns)b.addEventListener('click',()=>{const preset=normPre(b.dataset.preset);render({enabled:cur.enabled,mode:cur.mode,preset});if(st)st.set({preset});});
+for(const b of btns)b.addEventListener('click',()=>{const preset=normPre(b.dataset.preset);render({enabled:cur.enabled,mode:cur.mode,preset,lightPage:cur.lightPage,dimImages:cur.dimImages});if(st)st.set({preset});});
+if(lpBtn)lpBtn.addEventListener('click',()=>{const lightPage=!cur.lightPage;render({enabled:cur.enabled,mode:cur.mode,preset:cur.preset,lightPage,dimImages:cur.dimImages});if(st)st.set({lightPage});});
+if(diBtn)diBtn.addEventListener('click',()=>{const dimImages=!cur.dimImages;render({enabled:cur.enabled,mode:cur.mode,preset:cur.preset,lightPage:cur.lightPage,dimImages});if(st)st.set({dimImages});});
+if(scEl)scEl.addEventListener('click',()=>{
+  if(typeof navigator!=='undefined'&&navigator.clipboard&&typeof navigator.clipboard.writeText==='function'){
+    navigator.clipboard.writeText(SC_URL).then(showCopied,()=>{});
+  }
+});
 
 if(mql){
-  const onSys=()=>{if(cur.mode==='auto')render({enabled:sysDark(),mode:'auto',preset:cur.preset});};
+  const onSys=()=>{if(cur.mode==='auto')render({enabled:sysDark(),mode:'auto',preset:cur.preset,lightPage:cur.lightPage,dimImages:cur.dimImages});};
   if(typeof mql.addEventListener==='function')mql.addEventListener('change',onSys);
   else if(typeof mql.addListener==='function')mql.addListener(onSys);
 }
 
 if(st){
-  st.get({enabled:DEF_ON,preset:DEF_PRE,mode:''},it=>render({enabled:Boolean(it.enabled),mode:it.mode,preset:it.preset}));
+  st.get({enabled:DEF_ON,preset:DEF_PRE,mode:'',lightPage:false,dimImages:false},it=>render({enabled:Boolean(it.enabled),mode:it.mode,preset:it.preset,lightPage:Boolean(it.lightPage),dimImages:Boolean(it.dimImages)}));
   if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((ch,area)=>{
     if(area!=='local')return;
     const nextOn=ch.enabled?Boolean(ch.enabled.newValue):cur.enabled;
     const nextMode=ch.mode?ch.mode.newValue:(ch.enabled?(nextOn?'on':'off'):cur.mode);
     const nextPre=ch.preset?ch.preset.newValue:cur.preset;
-    render({enabled:nextOn,mode:nextMode,preset:nextPre});
+    const nextLp=ch.lightPage?Boolean(ch.lightPage.newValue):cur.lightPage;
+    const nextDi=ch.dimImages?Boolean(ch.dimImages.newValue):cur.dimImages;
+    render({enabled:nextOn,mode:nextMode,preset:nextPre,lightPage:nextLp,dimImages:nextDi});
   });
 }else render(cur);
 

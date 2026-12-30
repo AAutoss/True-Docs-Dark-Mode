@@ -2,7 +2,7 @@
 'use strict';
 const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']);
 const DEF_SC=Object.freeze({alt:true,shift:true,ctrl:false,meta:false,code:'KeyD',key:'d'});
-let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null,curMode='on',curOn=DEF_ON,curPre=DEF_PRE,sysMql=null;
+let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null,curMode='on',curOn=DEF_ON,curPre=DEF_PRE,curLp=false,curDi=false,sysMql=null;
 const handled=new WeakSet(),attached=new WeakSet();
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
@@ -10,13 +10,15 @@ function sysDark(){
   try{if(typeof window!=='undefined'&&typeof window.matchMedia==='function')return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){}
   return Boolean(sysMql&&sysMql.matches);
 }
-function applyDom(mode,on,pre,syncAuto){
+function applyDom(mode,on,pre,syncAuto,lp,di){
   curOn=Boolean(on);
   curMode=normMode(mode,curOn);
   curPre=normPre(pre);
+  if(lp!==undefined)curLp=Boolean(lp);
+  if(di!==undefined)curDi=Boolean(di);
   const eff=curMode==='auto'?sysDark():(curMode==='on');
   const r=document.documentElement;
-  if(r){r.dataset.gddmEnabled=eff?'1':'0';r.dataset.gddmPreset=curPre;}
+  if(r){r.dataset.gddmEnabled=eff?'1':'0';r.dataset.gddmPreset=curPre;r.dataset.gddmLightPage=curLp?'1':'0';r.dataset.gddmDimImages=curDi?'1':'0';}
   if(syncAuto&&curMode==='auto'&&eff!==curOn){curOn=eff;try{st.set({enabled:eff,mode:'auto'});}catch(_e){}}
 }
 function getSp(){
@@ -116,16 +118,18 @@ if(typeof window!=='undefined'&&typeof window.matchMedia==='function'){
     else if(sysMql&&typeof sysMql.addListener==='function')sysMql.addListener(onSysChange);
   }catch(_e){}
 }
-st.get({enabled:DEF_ON,preset:DEF_PRE,mode:''},it=>{
-  if(rt&&rt.lastError){applyDom('on',DEF_ON,DEF_PRE);return;}
-  applyDom(it.mode,Boolean(it.enabled),it.preset,true);
+st.get({enabled:DEF_ON,preset:DEF_PRE,mode:'',lightPage:false,dimImages:false},it=>{
+  if(rt&&rt.lastError){applyDom('on',DEF_ON,DEF_PRE,false,false,false);return;}
+  applyDom(it.mode,Boolean(it.enabled),it.preset,true,Boolean(it.lightPage),Boolean(it.dimImages));
 });
 chrome.storage.onChanged.addListener((ch,area)=>{
   if(area!=='local')return;
   const nextOn=ch.enabled?Boolean(ch.enabled.newValue):curOn;
   const nextPre=ch.preset?ch.preset.newValue:curPre;
   const nextMode=ch.mode?ch.mode.newValue:(ch.enabled?(nextOn?'on':'off'):curMode);
-  if(ch.enabled||ch.mode||ch.preset)applyDom(nextMode,nextOn,nextPre);
+  const nextLp=ch.lightPage?Boolean(ch.lightPage.newValue):curLp;
+  const nextDi=ch.dimImages?Boolean(ch.dimImages.newValue):curDi;
+  if(ch.enabled||ch.mode||ch.preset||ch.lightPage||ch.dimImages)applyDom(nextMode,nextOn,nextPre,false,nextLp,nextDi);
 });
 if(typeof window!=='undefined'){
   attach(window);

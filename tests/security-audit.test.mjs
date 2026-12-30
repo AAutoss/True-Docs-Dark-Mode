@@ -172,13 +172,22 @@ describe('security-audit: Static Code & Bundle Audit', () => {
         assert.doesNotMatch(scanned, rx, `${rel} matched forbidden pattern ${rx}`);
       }
 
-      // Check https:// external URLs (allow only docs.google.com match pattern in manifest.json)
+      // Check https:// external URLs (allow only strict static allowlist in manifest.json and popup.html)
+      const allowedManifestUrls = new Set([
+        'https://docs.google.com/document/*',
+        'https://github.com/AAutoss/True-Docs-Dark-Mode',
+      ]);
+      const allowedPopupLinks = new Set([
+        'https://github.com/AAutoss/True-Docs-Dark-Mode',
+        'https://github.com/AAutoss/True-Docs-Dark-Mode/issues/new',
+        'https://chromewebstore.google.com/detail/true-docs-dark-mode/oadphjpbcdkdembpmmcifaadncpimfie/reviews',
+      ]);
       const httpsMatches = scanned.match(/https:\/\/[^\s"'`)]+/gi) || [];
       for (const url of httpsMatches) {
-        assert.ok(
-          rel === 'manifest.json' && url === 'https://docs.google.com/document/*',
-          `${rel} contains unexpected external URL: ${url}`
-        );
+        const ok =
+          (rel === 'manifest.json' && allowedManifestUrls.has(url)) ||
+          (rel === 'popup/popup.html' && allowedPopupLinks.has(url));
+        assert.ok(ok, `${rel} contains unexpected external URL: ${url}`);
       }
 
       if (ext === '.html') {

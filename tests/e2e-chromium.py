@@ -168,7 +168,7 @@ def main():
                 # 2. Verify real extension popup UI + chrome.storage.local
                 popup_errors = []
                 popup = context.new_page()
-                popup.set_viewport_size({"width": 320, "height": 520})
+                popup.set_viewport_size({"width": 320, "height": 620})
                 popup.on("pageerror", lambda e: popup_errors.append(str(e)))
                 popup.on(
                     "console",

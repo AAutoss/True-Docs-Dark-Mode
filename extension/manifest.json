@@ -4,6 +4,7 @@
   "short_name": "True Docs",
   "version": "1.2.0",
   "description": "Distortion-free dark mode for Google Docs. Preserves images, diagrams & emojis with instant switching and zero data collection.",
+  "homepage_url": "https://github.com/AAutoss/True-Docs-Dark-Mode",
   "permissions": [
     "storage"
   ],
