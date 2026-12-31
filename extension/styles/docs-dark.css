@@ -19,7 +19,8 @@ background:var(--dw)!important;color:var(--dt);
 &[data-gddm-light-page="1"]{--dk:#202124;--dl:rgba(26,115,232,.22);--df:#202124;--di:#000;--dg:transparent}
 body,.kix-appview-editor,.kix-appview-editor-container,#docs-editor,#docs-editor-container{background:var(--dw)!important;color:var(--dt)}
 .kix-page-paginated,.kix-page,.kix-page-content-wrapper{background:var(--dp)!important}
-.kix-page-paginated{border-color:var(--dg)!important;outline-color:var(--dg)!important;outline-offset:-1px!important;box-shadow:0 2px 12px rgba(0,0,0,.45)!important}
+.kix-page-paginated{border-color:transparent!important;outline-color:transparent!important;box-shadow:0 2px 12px rgba(0,0,0,.45)!important}
+.kix-page-paginated::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:2;box-shadow:inset 0 0 0 1px var(--dg)}
 body:is(.docs-body-pageless,:has(.kix-pageless-mode,.kix-pageless-content,.navigation-widget-in-pageless-format)){&,& :is(#docs-editor,#docs-editor-container,.kix-appview-editor,.kix-appview-editor-container,#docs-chrome,.docs-titlebar-buttons,#kix-horizontal-ruler-container,#kix-horizontal-ruler,#kix-vertical-ruler-container,#kix-vertical-ruler,.docs-ruler-background,.docs-ruler-background-inner,.docs-ruler-face,.left-sidebar-container,.outlines-widget-chaptered .kix-outlines-widget-header-contents,.companion-app-switcher-container){background:var(--dp)!important;border-color:var(--db)!important}}
 .kix-pageless-content,.kix-appview-editor.kix-pageless-mode,.kix-pageless-page-content{background:var(--dp)!important;border-color:var(--db)!important}
 .kix-document-top-shadow-container{background:transparent!important;box-shadow:none!important}

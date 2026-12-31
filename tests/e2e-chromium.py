@@ -741,15 +741,15 @@ def main():
                 }"""
                 dark_layout_rects = page.evaluate(read_layout_rects_js, rect_selectors)
 
-                # Verify Dark page keeps crisp inset 1px outline (-1px offset) and Keep page white keeps 0px shift with transparent outline
-                charcoal_edge = page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.kix-page-paginated')); return { shadow: cs.boxShadow, border: cs.borderTopColor, outline: cs.outlineColor, offset: cs.outlineOffset }; }")
-                assert "1px" not in charcoal_edge["shadow"], f"Charcoal page should not have a 1px outer ring shadow, got {charcoal_edge}"
-                assert parse_rgba(charcoal_edge["outline"])[:3] == (58, 62, 71) and charcoal_edge["offset"] == "-1px", f"Charcoal dark page should keep inset -1px #3a3e47 outline, got {charcoal_edge}"
+                # Verify Dark page keeps crisp inset 1px ::after ring above z-index:1 canvas and Keep page white keeps 0px shift with transparent ring
+                charcoal_edge = page.evaluate("() => { const el = document.querySelector('.kix-page-paginated'); const cs = getComputedStyle(el); const af = getComputedStyle(el, '::after'); return { shadow: cs.boxShadow, outline: cs.outlineColor, afterShadow: af.boxShadow, afterZ: af.zIndex }; }")
+                assert "1px" not in charcoal_edge["shadow"] and parse_rgba(charcoal_edge["outline"])[3] == 0.0, f"Outer ring/outline should be hidden, got {charcoal_edge}"
+                assert "inset" in charcoal_edge["afterShadow"] and "rgb(58, 62, 71)" in charcoal_edge["afterShadow"] and charcoal_edge["afterZ"] == "2", f"Charcoal dark page should render inset 1px #3a3e47 ::after ring at z-index 2, got {charcoal_edge}"
                 page.evaluate("() => document.documentElement.setAttribute('data-gddm-light-page', '1')")
                 page.wait_for_timeout(100)
-                lp_edge = page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.kix-page-paginated')); return { shadow: cs.boxShadow, border: cs.borderTopColor, outline: cs.outlineColor, offset: cs.outlineOffset }; }")
+                lp_edge = page.evaluate("() => { const el = document.querySelector('.kix-page-paginated'); const cs = getComputedStyle(el); const af = getComputedStyle(el, '::after'); return { shadow: cs.boxShadow, outline: cs.outlineColor, afterShadow: af.boxShadow }; }")
                 lp_rects = page.evaluate(read_layout_rects_js, rect_selectors)
-                assert lp_edge["shadow"] == charcoal_edge["shadow"] and parse_rgba(lp_edge["outline"])[3] == 0.0, f"Keep page white should keep same shadow and transparent outline, got {lp_edge}"
+                assert lp_edge["shadow"] == charcoal_edge["shadow"] and "rgba(0, 0, 0, 0)" in lp_edge["afterShadow"], f"Keep page white should keep same shadow and transparent ::after ring, got {lp_edge}"
                 assert lp_rects == dark_layout_rects, f"Keep page white caused layout shift: dark={dark_layout_rects}, lightPage={lp_rects}"
                 page.evaluate("() => document.documentElement.setAttribute('data-gddm-light-page', '0')")
                 page.wait_for_timeout(100)
