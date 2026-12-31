@@ -62,7 +62,9 @@ jobs:
           EOF
           ZIP_PATH="dist/true-docs-dark-mode-${GITHUB_REF_NAME}.zip"
           RELEASE_TITLE="True Docs Dark Mode ${GITHUB_REF_NAME}"
-          if [ -s "${NOTES_FILE}" ]; then
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" "${ZIP_PATH}" --clobber
+          elif [ -s "${NOTES_FILE}" ]; then
             gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${RELEASE_TITLE}" --notes-file "${NOTES_FILE}"
           else
             gh release create "${GITHUB_REF_NAME}" "${ZIP_PATH}" --title "${RELEASE_TITLE}" --generate-notes
