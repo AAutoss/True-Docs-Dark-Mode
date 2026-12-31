@@ -33,8 +33,10 @@ A fast, distortion-free dark mode extension (Manifest V3) for Google Docs (`http
   - **Midnight**: `#131418` page / `#0a0b0d` workspace / `#8ab4f8` accent  
   - **OLED**: `#000000` page / `#000000` workspace / `#8ab4f8` accent  
 - **Auto System Theme Sync**: Choose **On**, **Auto** (follows OS `prefers-color-scheme`), or **Off** right from the popup.  
+- **Reading Comfort Controls**: Toggle **Keep page white** (dark UI with classic white paper) and opt-in **Dim bright images** anytime from the popup.  
+- **10 Languages Built In**: Native `chrome.i18n` localization plus an in-popup Language picker (`Auto`, English, Español, Português (BR), Français, Deutsch, 日本語, 한국어, 简体中文, 繁體中文, ไทย).  
 - **Complete 2026 Google Docs UI Coverage**: Supports Pages & Pageless views, GM3 toolbars and dialogs, Document Tabs (including Shadow DOM tab elements), sidebars, comments, rulers, smart chips, and menus.  
-- **Zero Offscreen Buffers & Instant Switching**: Proxies `CanvasRenderingContext2D` directly and replays active tile operation logs on toggle or preset change with zero page reload.  
+- **Zero Offscreen Buffers & Zero-Shift Switching**: Proxies `CanvasRenderingContext2D` directly and replays active tile operation logs on toggle or preset change with `0px` layout shift and full compatibility with Vivaldi, Chrome, Edge, Brave, Opera, Arc, and Grammarly.  
 - **bfcache & Print/PDF Safe**: Zero `unload`/`beforeunload` listeners or persistent ports; automatically restores original light colors during print or Save as PDF (`beforeprint`/`afterprint` + `@media print`).  
 - **Tiny Footprint**: `< 45 KB` packaged ZIP (`< 125 KB` unpacked) with zero external dependencies.
 
@@ -74,7 +76,7 @@ Install directly from the **[Chrome Web Store](https://chromewebstore.google.com
 | Color Engine | `extension/content/color-engine.js` | `MAIN` (`document_start`) | CSS color parser, WCAG contrast math, HSL remapping & bounded cache |
 | Canvas Engine | `extension/content/canvas-engine.js` | `MAIN` (`document_start`) | Non-invasive `CanvasRenderingContext2D` proxy & replay on toggle/print |
 | UI Theme | `extension/styles/docs-dark.css` | Page Stylesheet | Scoped CSS variables, Docs chrome/Shadow DOM styling, `@media print` reset |
-| Popup UI | `extension/popup/popup.{html,css,js}` | Extension Page | Toggle switch, On/Auto/Off mode bar, 4 preset cards, shortcut hint, live storage sync |
+| Popup UI | `extension/popup/popup.{html,css,js}` | Extension Page | Toggle switch, On/Auto/Off mode bar, 4 preset cards, Reading Comfort toggles, Language picker, shortcut copy & footer links |
 | Service Worker | `extension/background/service-worker.js` | Background SW | Event-driven defaults, shortcut handler, and `OFF` badge sync |
 
 ## Development, Testing & Packaging

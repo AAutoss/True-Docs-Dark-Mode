@@ -4,6 +4,21 @@ All notable changes to **True Docs Dark Mode** are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-31
+
+### Added
+- **Multi-Language Support (10 Locales) & Popup Language Picker**: Added native MV3 `chrome.i18n` localization (`_locales/*/messages.json`) for English (`en`), Spanish (`es`), Portuguese (`pt_BR`), French (`fr`), German (`de`), Japanese (`ja`), Korean (`ko`), Simplified Chinese (`zh_CN`), Traditional Chinese (`zh_TW`), and Thai (`th`), plus a frameless in-popup **Language** switcher (`Auto (Browser)` or any supported language, 100% local).
+- **Reading Comfort Controls**: Added **Keep page white** (`data-gddm-light-page`) to keep white paper while keeping Google Docs UI dark, and opt-in **Dim bright images** (`data-gddm-dim-images`) for late-night reading.
+- **Popup Links, Shortcut Copy & Crisp Icons**: Added click-to-copy `chrome://extensions/shortcuts` on the shortcut badge, footer links (`GitHub`, `Report a bug`, `Rate`), `"homepage_url"` in `manifest.json`, and 4x-supersampled high-contrast toolbar icons.
+
+### Fixed
+- **Cross-Chromium & Grammarly Canvas Replay**: Bypassed third-party `Proxy`-wrapped `HTMLCanvasElement.prototype.getContext('2d')` instances (such as Grammarly on Vivaldi, Brave, Edge, and Chrome) during synchronous canvas replay, added closed `ImageBitmap` guards, and added an `execCommand('copy')` clipboard fallback in `popup.js`.
+- **Zero-Shift Dark/Light & Keep Page White Toggling**: Removed all box-model and scrollbar-width overrides from `docs-dark.css` and rendered the dark page's 1px outline via an inset `::after` ring (`z-index: 2`), eliminating the 1px page/image/text shift and toolbar nudges when switching modes.
+
+### Performance & Footprint
+- **15% Smaller Unpacked Bundle**: Compacted `canvas-engine.js`, `color-engine.js`, and `docs-dark.css` plus palette-optimized PNG icons, keeping the full 10-language extension at `~121 KB` unpacked (`~44 KB` packaged ZIP).
+- **Refreshed Chrome Web Store Visual Kit**: Updated `docs/store/` promo tiles and 2x-supersampled `1280x800` screenshots with real pixel-aligned Light/Dark Google Docs UI and the updated popup controls.
+
 ## [1.2.0] - 2026-12-26
 
 ### Added
