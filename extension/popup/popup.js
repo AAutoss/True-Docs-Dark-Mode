@@ -1,7 +1,18 @@
 'use strict';
 (function(){
 const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']),SC_URL='chrome://extensions/shortcuts';
-const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.getElementById('shortcut-btn')||document.querySelector('.shortcut'),lpBtn=document.getElementById('opt-light-page'),diBtn=document.getElementById('opt-dim-images'),modeBtns=Array.from(document.querySelectorAll('.mode-btn[data-mode]')),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local;
+const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.getElementById('shortcut-btn')||document.querySelector('.shortcut'),lpBtn=document.getElementById('opt-light-page'),diBtn=document.getElementById('opt-dim-images'),modeBtns=Array.from(document.querySelectorAll('.mode-btn[data-mode]')),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local,i18n=typeof chrome!=='undefined'&&chrome.i18n&&typeof chrome.i18n.getMessage==='function'?chrome.i18n:null;
+const t=(k,fb)=>{if(!i18n)return fb;const v=i18n.getMessage(k);return v||fb;};
+if(i18n){
+  const ui=typeof i18n.getUILanguage==='function'?i18n.getUILanguage():'';
+  if(ui)document.documentElement.lang=ui;
+  const dir=i18n.getMessage('@@bidi_dir');
+  if(dir==='rtl'||dir==='ltr')document.documentElement.dir=dir;
+  document.title=t('extName',document.title);
+  for(const el of document.querySelectorAll('[data-i18n]')){const v=i18n.getMessage(el.dataset.i18n);if(v)el.textContent=v;}
+  for(const el of document.querySelectorAll('[data-i18n-aria]')){const v=i18n.getMessage(el.dataset.i18nAria);if(v)el.setAttribute('aria-label',v);}
+  for(const el of document.querySelectorAll('[data-i18n-title]')){const v=i18n.getMessage(el.dataset.i18nTitle);if(v)el.title=v;}
+}
 const mql=typeof window!=='undefined'&&typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
 const sysDark=()=>Boolean(mql&&mql.matches);
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
@@ -17,7 +28,7 @@ function render(s){
   root.dataset.mode=mode;
   root.dataset.lightPage=lp?'true':'false';
   sw.setAttribute('aria-checked',effOn?'true':'false');
-  lbl.textContent=mode==='auto'?'AUTO':(effOn?'ON':'OFF');
+  lbl.textContent=mode==='auto'?t('stAuto','AUTO'):(effOn?t('stOn','ON'):t('stOff','OFF'));
   for(const b of modeBtns)b.setAttribute('aria-checked',b.dataset.mode===mode?'true':'false');
   for(const b of btns)b.setAttribute('aria-checked',b.dataset.preset===pre?'true':'false');
   if(lpBtn)lpBtn.setAttribute('aria-checked',lp?'true':'false');
@@ -41,7 +52,7 @@ function showCopied(){
   if(copyTimer)clearTimeout(copyTimer);
   const msg=document.createElement('span');
   msg.className='shortcut-copied';
-  msg.textContent='Copied URL!';
+  msg.textContent=t('scCopied','Copied URL!');
   scEl.replaceChildren(msg);
   copyTimer=setTimeout(()=>{copyTimer=null;renderSc(curSc);},1400);
 }

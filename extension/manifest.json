@@ -1,9 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "True Docs Dark Mode",
-  "short_name": "True Docs",
+  "default_locale": "en",
+  "name": "__MSG_extName__",
+  "short_name": "__MSG_extShortName__",
   "version": "1.2.0",
-  "description": "Distortion-free dark mode for Google Docs. Preserves images, diagrams & emojis with instant switching and zero data collection.",
+  "description": "__MSG_extDesc__",
   "homepage_url": "https://github.com/AAutoss/True-Docs-Dark-Mode",
   "permissions": [
     "storage"
@@ -16,7 +17,7 @@
   },
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "True Docs Dark Mode",
+    "default_title": "__MSG_extName__",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
@@ -36,7 +37,7 @@
         "default": "Alt+Shift+D",
         "mac": "Alt+Shift+D"
       },
-      "description": "Toggle Google Docs Dark Mode"
+      "description": "__MSG_cmdToggle__"
     }
   },
   "content_scripts": [

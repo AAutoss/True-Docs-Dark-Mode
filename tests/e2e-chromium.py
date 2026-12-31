@@ -235,6 +235,18 @@ def main():
                 assert stored["mode"] == "on" and stored["enabled"] is True
 
                 assert not popup_errors, f"Popup console/CSP errors: {popup_errors}"
+                popup_i18n = popup.evaluate(
+                    """() => ({
+                        title: document.title,
+                        lang: document.documentElement.lang,
+                        overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                        i18nCount: document.querySelectorAll('[data-i18n]').length,
+                        emptyI18n: Array.from(document.querySelectorAll('[data-i18n]')).filter(el => !el.textContent.trim()).length,
+                    })"""
+                )
+                assert popup_i18n["title"] == "True Docs Dark Mode", f"Popup title mismatch: {popup_i18n}"
+                assert popup_i18n["i18nCount"] >= 16 and popup_i18n["emptyI18n"] == 0, f"Popup i18n hydration failed: {popup_i18n}"
+                assert not popup_i18n["overflowX"], f"Popup has horizontal overflow: {popup_i18n}"
                 popup.screenshot(path=str(SCREENSHOT_DIR / "06-popup-ui.png"))
                 popup.close()
 

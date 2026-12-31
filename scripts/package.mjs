@@ -38,6 +38,9 @@ function isAllowedExtensionEntry(srcPath) {
 function collectManifestFiles(manifest) {
   const refs = new Set();
 
+  if (manifest.default_locale) {
+    refs.add(`_locales/${manifest.default_locale}/messages.json`);
+  }
   if (manifest.background?.service_worker) {
     refs.add(manifest.background.service_worker);
   }
