@@ -80,10 +80,23 @@ describe('security-audit: manifest.json & Assets', () => {
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
 
   it('enforces least-privilege MV3 manifest permissions, strict matching, and CWS metadata limits', () => {
+    const resolveMsg = (val, msgs) => {
+      const m = typeof val === 'string' && val.match(/^__MSG_([A-Za-z0-9_]+)__$/);
+      return m ? msgs?.[m[1]]?.message : val;
+    };
+    const defaultLocale = manifest.default_locale;
+    assert.equal(defaultLocale, 'en', 'default_locale must be "en"');
+    const enMsgs = JSON.parse(
+      fs.readFileSync(path.join(extDir, '_locales', defaultLocale, 'messages.json'), 'utf8')
+    );
+    const resolvedName = resolveMsg(manifest.name, enMsgs);
+    const resolvedShortName = resolveMsg(manifest.short_name, enMsgs);
+    const resolvedDesc = resolveMsg(manifest.description, enMsgs);
+
     assert.equal(manifest.manifest_version, 3);
-    assert.ok(typeof manifest.name === 'string' && manifest.name.length > 0 && manifest.name.length <= 45, 'CWS name must be <= 45 chars');
-    assert.ok(typeof manifest.short_name === 'string' && manifest.short_name.length > 0 && manifest.short_name.length <= 12, 'CWS short_name must be <= 12 chars');
-    assert.ok(typeof manifest.description === 'string' && manifest.description.length > 0 && manifest.description.length <= 132, 'CWS description must be <= 132 chars');
+    assert.ok(typeof resolvedName === 'string' && resolvedName.length > 0 && resolvedName.length <= 45, 'CWS name must be <= 45 chars');
+    assert.ok(typeof resolvedShortName === 'string' && resolvedShortName.length > 0 && resolvedShortName.length <= 12, 'CWS short_name must be <= 12 chars');
+    assert.ok(typeof resolvedDesc === 'string' && resolvedDesc.length > 0 && resolvedDesc.length <= 132, 'CWS description must be <= 132 chars');
     assert.match(manifest.version || '', /^\d+\.\d+\.\d+$/, 'version must be valid X.Y.Z semver');
     assert.deepEqual(manifest.permissions, ['storage']);
     assert.equal(manifest.host_permissions, undefined);
@@ -125,6 +138,44 @@ describe('security-audit: manifest.json & Assets', () => {
     }
     for (const rel of referenced) {
       assert.ok(fs.existsSync(path.join(extDir, rel)), `Missing manifest file: ${rel}`);
+    }
+  });
+
+  it('ships complete, CWS-compliant _locales bundles for all supported languages', () => {
+    const expectedLocales = ['de', 'en', 'es', 'fr', 'ja', 'ko', 'pt_BR', 'th', 'zh_CN', 'zh_TW'];
+    const localesDir = path.join(extDir, '_locales');
+    const actualLocales = fs
+      .readdirSync(localesDir, { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+      .sort();
+    assert.deepEqual(actualLocales, expectedLocales, 'Unexpected _locales directory set');
+
+    const enMsgs = JSON.parse(fs.readFileSync(path.join(localesDir, 'en', 'messages.json'), 'utf8'));
+    const enKeys = Object.keys(enMsgs).sort();
+
+    // Collect every i18n key referenced in manifest.json, popup.html, and popup.js
+    const manifestRaw = fs.readFileSync(manifestPath, 'utf8');
+    const popupHtml = fs.readFileSync(path.join(extDir, 'popup/popup.html'), 'utf8');
+    const popupJs = fs.readFileSync(path.join(extDir, 'popup/popup.js'), 'utf8');
+    const referencedKeys = new Set();
+    for (const m of manifestRaw.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)) referencedKeys.add(m[1]);
+    for (const m of popupHtml.matchAll(/data-i18n(?:-(?:aria|title))?="([A-Za-z0-9_]+)"/g)) referencedKeys.add(m[1]);
+    for (const m of popupJs.matchAll(/\bt\('([A-Za-z0-9_]+)'/g)) referencedKeys.add(m[1]);
+    for (const key of referencedKeys) {
+      assert.ok(enMsgs[key]?.message, `Default locale "en" missing referenced key: ${key}`);
+    }
+
+    for (const locale of expectedLocales) {
+      const msgs = JSON.parse(fs.readFileSync(path.join(localesDir, locale, 'messages.json'), 'utf8'));
+      assert.deepEqual(Object.keys(msgs).sort(), enKeys, `Locale ${locale} key mismatch vs en`);
+      for (const [k, entry] of Object.entries(msgs)) {
+        assert.ok(typeof entry?.message === 'string' && entry.message.trim().length > 0, `${locale}.${k} must be non-empty string`);
+        assert.ok(!entry.message.includes('\u2014'), `${locale}.${k} must not contain em dash`);
+      }
+      assert.ok(msgs.extName.message.length <= 45, `${locale}.extName exceeds 45 chars`);
+      assert.ok(msgs.extShortName.message.length <= 12, `${locale}.extShortName exceeds 12 chars`);
+      assert.ok(msgs.extDesc.message.length <= 132, `${locale}.extDesc exceeds 132 chars`);
     }
   });
 });
@@ -169,6 +220,18 @@ describe('security-audit: Static Code & Bundle Audit', () => {
       const scanned = ext === '.js' || ext === '.mjs' ? stripJsComments(raw) : raw;
 
       for (const rx of forbiddenCodePatterns) {
+        if (rel === 'popup/popup.js' && rx.source === '\\bfetch\\s*\\(') {
+          const fetchMatches = Array.from(scanned.matchAll(/\bfetch\s*\(/g));
+          for (const m of fetchMatches) {
+            const slice = scanned.slice(m.index, m.index + 80);
+            assert.match(
+              slice,
+              /^fetch\((?:chrome\.runtime|rt)\.getURL\('_locales\/'\+[a-zA-Z0-9_]+\+'\/messages\.json'\)\)/,
+              `popup/popup.js fetch() may only load local _locales/<lang>/messages.json, got: ${slice}`
+            );
+          }
+          continue;
+        }
         assert.doesNotMatch(scanned, rx, `${rel} matched forbidden pattern ${rx}`);
       }
 

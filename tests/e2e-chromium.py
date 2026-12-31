@@ -168,7 +168,7 @@ def main():
                 # 2. Verify real extension popup UI + chrome.storage.local
                 popup_errors = []
                 popup = context.new_page()
-                popup.set_viewport_size({"width": 320, "height": 620})
+                popup.set_viewport_size({"width": 320, "height": 660})
                 popup.on("pageerror", lambda e: popup_errors.append(str(e)))
                 popup.on(
                     "console",
@@ -235,6 +235,53 @@ def main():
                 assert stored["mode"] == "on" and stored["enabled"] is True
 
                 assert not popup_errors, f"Popup console/CSP errors: {popup_errors}"
+                popup_i18n = popup.evaluate(
+                    """() => ({
+                        title: document.title,
+                        lang: document.documentElement.lang,
+                        overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                        i18nCount: document.querySelectorAll('[data-i18n]').length,
+                        emptyI18n: Array.from(document.querySelectorAll('[data-i18n]')).filter(el => !el.textContent.trim()).length,
+                    })"""
+                )
+                assert popup_i18n["title"] == "True Docs Dark Mode", f"Popup title mismatch: {popup_i18n}"
+                assert popup_i18n["i18nCount"] >= 18 and popup_i18n["emptyI18n"] == 0, f"Popup i18n hydration failed: {popup_i18n}"
+                assert not popup_i18n["overflowX"], f"Popup has horizontal overflow: {popup_i18n}"
+
+                # Verify manual Language picker switches popup UI live and persists in chrome.storage.local
+                popup.select_option("#lang-select", "th")
+                popup.wait_for_function(
+                    "() => document.getElementById('mode-heading').textContent.trim() === 'โหมดการแสดงผล'",
+                    timeout=3000,
+                )
+                th_state = popup.evaluate(
+                    """() => new Promise(r => chrome.storage.local.get(['lang'], it => r({
+                        lang: it.lang,
+                        htmlLang: document.documentElement.lang,
+                        status: document.getElementById('status-label').textContent.trim(),
+                        overflowX: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+                    })))"""
+                )
+                assert th_state["lang"] == "th" and th_state["htmlLang"] == "th", f"Thai lang state mismatch: {th_state}"
+                assert th_state["status"] == "เปิด", f"Thai status mismatch: {th_state}"
+                assert not th_state["overflowX"], f"Thai popup has horizontal overflow: {th_state}"
+
+                popup.select_option("#lang-select", "ja")
+                popup.wait_for_function(
+                    "() => document.getElementById('mode-heading').textContent.trim() === '外観モード'",
+                    timeout=3000,
+                )
+                assert not popup.evaluate("() => document.documentElement.scrollWidth > document.documentElement.clientWidth"), "Japanese popup overflowed horizontally"
+
+                popup.select_option("#lang-select", "auto")
+                popup.wait_for_function(
+                    "() => document.getElementById('mode-heading').textContent.trim() === 'Appearance Mode'",
+                    timeout=3000,
+                )
+                auto_stored = popup.evaluate("() => new Promise(r => chrome.storage.local.get(['lang'], r))")
+                assert auto_stored["lang"] == "auto", f"Expected auto lang stored, got {auto_stored}"
+                assert popup.inner_text("#status-label").strip() == "ON"
+                assert not popup_errors, f"Popup console/CSP errors after lang switch: {popup_errors}"
                 popup.screenshot(path=str(SCREENSHOT_DIR / "06-popup-ui.png"))
                 popup.close()
 

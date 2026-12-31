@@ -12,20 +12,33 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 ICONS_DIR = ROOT / "extension" / "icons"
 
 
-def save_clean_rgba_png(im: Image.Image, out_path: pathlib.Path) -> None:
-    buf = io.BytesIO()
-    im.convert("RGBA").save(buf, format="PNG", optimize=True)
-    raw = buf.getvalue()
+def _strip_png_chunks(raw: bytes) -> bytes:
     out = bytearray(raw[:8])
     pos = 8
     while pos < len(raw):
         length = struct.unpack(">I", raw[pos : pos + 4])[0]
         ctype = raw[pos + 4 : pos + 8]
         chunk = raw[pos : pos + 12 + length]
-        if ctype in (b"IHDR", b"IDAT", b"IEND"):
+        if ctype in (b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"):
             out.extend(chunk)
         pos += 12 + length
-    out_path.write_bytes(bytes(out))
+    return bytes(out)
+
+
+def save_clean_rgba_png(im: Image.Image, out_path: pathlib.Path) -> None:
+    rgba = im.convert("RGBA")
+    buf_rgba = io.BytesIO()
+    rgba.save(buf_rgba, format="PNG", optimize=True, compress_level=9)
+    best = _strip_png_chunks(buf_rgba.getvalue())
+
+    buf_pal = io.BytesIO()
+    rgba.quantize(colors=256, method=Image.Quantize.FASTOCTREE).save(
+        buf_pal, format="PNG", optimize=True, compress_level=9
+    )
+    pal = _strip_png_chunks(buf_pal.getvalue())
+    if len(pal) < len(best):
+        best = pal
+    out_path.write_bytes(best)
 
 
 def render_icon(size: int) -> Image.Image:

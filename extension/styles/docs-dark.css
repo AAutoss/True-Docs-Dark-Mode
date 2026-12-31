@@ -1,4 +1,3 @@
-/* Dark Mode for Google Docs - 2026 GM3 + Kix */
 @media screen {
 :root[data-gddm-enabled="1"]{
 color-scheme:dark;
@@ -32,7 +31,6 @@ color-scheme:dark;
 --md-sys-color-secondary-container:var(--gddm-bg-hover);--md-sys-color-on-secondary-container:var(--gddm-text-primary);
 --md-sys-color-primary-container:#283b56;--md-sys-color-on-primary-container:#d3e3fd;
 background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary);
-
 &[data-gddm-preset="slate"]{
 --gddm-bg-workspace:#0f141b;--gddm-bg-page:#181e27;--gddm-bg-elevated:#1f2733;
 --gddm-bg-popup:#26303f;--gddm-bg-hover:#2d394b;--gddm-border:#364459;
@@ -41,7 +39,6 @@ background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary);
 --gm3-sys-color-primary-rgb:124,179,255;--gm3-sys-color-on-primary:#0a2142;
 --gm3-sys-color-primary-container:#243b5a;--gm3-sys-color-on-secondary:#151c24;--gm3-sys-color-outline:#556782;
 }
-
 &[data-gddm-preset="midnight"]{
 --gddm-bg-workspace:#0a0b0d;--gddm-bg-page:#131418;--gddm-bg-elevated:#1b1d23;
 --gddm-bg-popup:#22252d;--gddm-bg-hover:#2a2e38;--gddm-border:#323744;
@@ -49,7 +46,6 @@ background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary);
 --gm3-sys-color-on-surface-rgb:236,238,242;--gm3-sys-color-on-surface-variant-rgb:152,158,168;
 --gm3-sys-color-primary-container:#253752;--gm3-sys-color-on-secondary:#13151a;--gm3-sys-color-outline:#525a6c;
 }
-
 &[data-gddm-preset="oled"]{
 --gddm-bg-workspace:#000000;--gddm-bg-page:#000000;--gddm-bg-elevated:#101114;
 --gddm-bg-popup:#181a1f;--gddm-bg-hover:#23262e;--gddm-border:#262933;
@@ -57,22 +53,16 @@ background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary);
 --gm3-sys-color-on-surface-rgb:238,240,244;--gm3-sys-color-on-surface-variant-rgb:152,158,168;
 --gm3-sys-color-primary-container:#1e304a;--gm3-sys-color-on-secondary:#000000;--gm3-sys-color-outline:#454b59;
 }
-
-/* 1. Canvas & Editor */
 body,.kix-appview-editor,.kix-appview-editor-container,#docs-editor,#docs-editor-container{background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary)}
 .kix-page-paginated,.kix-page,.kix-page-content-wrapper{background:var(--gddm-bg-page)!important}
 .kix-page-paginated{border-color:var(--gddm-border)!important;box-shadow:0 0 0 1px var(--gddm-border),0 2px 12px rgba(0,0,0,.45)!important}
 body:is(.docs-body-pageless,:has(.kix-pageless-mode,.kix-pageless-content,.navigation-widget-in-pageless-format)),body:is(.docs-body-pageless,:has(.kix-pageless-mode,.kix-pageless-content,.navigation-widget-in-pageless-format)) :is(#docs-editor,#docs-editor-container,.kix-appview-editor,.kix-appview-editor-container,#docs-chrome,.docs-titlebar-buttons,#kix-horizontal-ruler-container,#kix-horizontal-ruler,#kix-vertical-ruler-container,#kix-vertical-ruler,.docs-ruler-background,.docs-ruler-background-inner,.docs-ruler-face,.left-sidebar-container,.outlines-widget-chaptered .kix-outlines-widget-header-contents,.companion-app-switcher-container),.kix-pageless-content,.kix-appview-editor.kix-pageless-mode,.kix-pageless-page-content{background:var(--gddm-bg-page)!important;border-color:var(--gddm-border)!important}
 .kix-document-top-shadow-container{background:transparent!important;box-shadow:none!important}
-
-/* 2. Caret, Selection & Proofreading */
 .kix-cursor-caret{box-shadow:0 0 1px rgba(0,0,0,.6)}
 #kix-current-user-cursor-caret,.kix-cursor-caret:not([style*="border-color"]),.kix-cursor-caret[style*="border-color: rgb(0, 0, 0)"],.kix-cursor-caret[style*="border-color:rgb(0,0,0)"],.kix-cursor-caret[style*="border-color: #000"],.kix-cursor-caret[style*="border-color:#000"],.kix-cursor-caret[style*="border-color: black"]{border-color:var(--gddm-caret)!important}
 .kix-canvas-tile-selection rect,.kix-selection-overlay{fill:rgba(138,180,248,.34)!important;background:rgba(138,180,248,.34)!important}
 .kix-spelling-error{border-bottom-color:#f28b82!important;text-decoration-color:#f28b82!important}
 .kix-grammar-error{border-bottom-color:#8ab4f8!important;text-decoration-color:#8ab4f8!important}
-
-/* 3. Header, Menubar, Omnibox & Toolbar */
 #docs-chrome,.docs-titlebar-buttons{background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important}
 #docs-header-container,#docs-header,#docs-branding-container,#docs-titlebar-container,#docs-titlebar,#docs-menubar{background:transparent!important;color:var(--gddm-text-primary)!important}
 #docs-toolbar-wrapper{background:var(--gddm-bg-elevated)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important;box-shadow:none!important}
@@ -111,8 +101,6 @@ input.docs-omnibox-input,.assisted-actions-toolbar-omnibox,#docs-toolbar-wrapper
 #scb-quick-actions-menu-button .goog-flat-menu-button-dropdown{filter:none!important;border-color:#d3e3fd transparent!important}
 #workspace-onegoogle-pep-container .javascriptMaterialdesignGm3WizButtonFilledTonal-button{background:var(--gddm-bg-popup)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important;box-shadow:inset 0 0 0 1px var(--gddm-border)!important}
 .goog-color-menu-button-indicator[style*="border-bottom-color: rgb(0, 0, 0)"],.goog-color-menu-button-indicator[style*="border-bottom-color:rgb(0,0,0)"],.goog-color-menu-button-indicator[style*="border-bottom-color: #000"],.goog-color-menu-button-indicator[style*="border-bottom-color:#000"]{border-bottom-color:var(--gddm-text-primary)!important}
-
-/* 4. Icon Brightening & Preservation */
 .docs-icon-img-container.docs-icon-img,.docs-icon-img,.goog-flat-menu-button-dropdown,.docs-gm-sidebar-icon,.companion-collapser-button svg,#qJTzr .app-switcher-button-icon-container,.docs-material-svgicon{filter:invert(.88) hue-rotate(180deg) brightness(1.08)}
 .materialdesignWizIconSvgsSvgIcon{filter:none!important;fill:currentColor}
 .docs-icon-masked-image{filter:none!important}
@@ -121,13 +109,9 @@ input.docs-omnibox-input,.assisted-actions-toolbar-omnibox,#docs-toolbar-wrapper
 .kixWizBarkickWrapper button:disabled,.kixWizBarkickWrapper button[aria-disabled="true"]{color:var(--gddm-text-secondary)!important}
 #docs-branding-logo,#docs-branding-logo .docs-icon-img,#docs-branding-logo svg,.docs-branding-icon-img,.docs-icon-docs-2026-36x36,.docs-icon-editors-ia-doc,.docs-icon-document,.chapter-item-icon .docs-icon-img,.chapter-item-icon .docs-icon-img-container,#docs-sidekick-gen-ai-promo-button-container,#docs-sidekick-gen-ai-promo-button-container svg,.appsElementsSidekickEntryPointRoot,.appsElementsSidekickEntryPointRoot svg,.scb-button-icon,.apps-share-sprite,.docs-icon-ruler-first-indent-drag-blue500,.docs-icon-tabstop-center-bottom-blue500,.docs-icon-indent-bottom,img.gb_4,img[src*="googleusercontent"],.gb_q,.gb_Oa,.docs-presence-plus-widget img,.docos-avatar,.docos-replyview-avatar,.docos-avatar img,.docs-material-colorpalette-cell,.docs-material-colorpalette-colorswatch,.goog-color-menu-button-indicator,.docs-icon-color-indicator,.docs-material-hsv-color-picker,.docs-emoji-picker-bubble img,.docs-emoji-picker-bubble svg,.appsElementsEmojipickerTab img,.appsElementsEmojipickerTab svg,.docs-emoji-picker img,.docs-emoji-picker svg,.docs-emoji-picker .docs-icon-img,.companion-guest-app-switcher .app-switcher-button-icon-container,.companion-guest-app-switcher .app-switcher-button-icon-container .docs-icon-img,.companion-guest-app-switcher .app-switcher-button-icon-container svg,canvas.kix-canvas-tile-content,svg.kix-embeddedobject{filter:none!important}
 .companion-guest-app-switcher :is([aria-label*="add-on" i],[data-tooltip*="add-on" i]) :is(.app-switcher-button-icon-container,.docs-icon-img,svg),:is([aria-label*="add-on" i],[data-tooltip*="add-on" i]) .app-switcher-button-icon-container,.app-switcher-button-icon-container[aria-label*="add-on" i]{filter:invert(.88) hue-rotate(180deg) brightness(1.08)!important}
-
-/* 5. Rulers */
 #kix-horizontal-ruler-container,#kix-horizontal-ruler,#kix-vertical-ruler-container,#kix-vertical-ruler,.docs-ruler-background,.docs-ruler-background-inner,.docs-ruler-face{background:var(--gddm-bg-workspace)!important;border-color:var(--gddm-border)!important;color:var(--gddm-text-secondary)!important}
 .docs-ruler-face-inner{background:transparent!important;filter:invert(.86) hue-rotate(180deg)!important}
 .docs-ruler-mask{background:transparent!important;opacity:0!important}
-
-/* 6. Sidebars, Companion, Comments & Suggestions */
 .left-sidebar-container,.outlines-widget-chaptered .kix-outlines-widget-header-contents,.companion-app-switcher-container{background:var(--gddm-bg-workspace)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important}
 .left-sidebar-container-content,.navigation-widget,.navigation-widget-hat,.navigation-widget-content,.outline-refresh,.outlines-widget,.outlines-widget-chaptered{background:transparent!important;color:var(--gddm-text-primary)!important}
 .companion-collapser-button-container,.docs-gm3-icon-button,.docs-titlebar-buttons .jfk-button-standard,#docs-revisions-appbarbutton,#docs-docos-commentsbutton{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
@@ -147,8 +131,6 @@ input.docs-omnibox-input,.assisted-actions-toolbar-omnibox,#docs-toolbar-wrapper
 .docos-addbutton{background:var(--gddm-bg-popup)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important;box-shadow:0 2px 8px rgba(0,0,0,.4)!important}
 .kix-commentoverlayrenderer-normal{background:rgba(251,188,4,.18)!important}
 .kix-commentoverlayrenderer-highlighted{background:rgba(251,188,4,.34)!important}
-
-/* 7. GM3 Portals, Menus, Table Picker & Dialogs */
 .shell-menu,.shell-tight-menu,.goog-menu,.docs-fontmenu,.docs-fontmenu-fonts,.docs-toolbar-mode-switcher-menu,.goog-dimension-picker,.apps-search-popup-menu,.javascriptMaterialdesignGm3WizMenu-menu__list,.javascriptMaterialdesignGm3WizListShared-list,.inlineFabBubbleContainer,.docs-bubble,.docs-bubble-material,.docs-linkbubble-bubble,.docsLinkSmartinsertlinkBubble,.docsLinkSmartinsertlinkCard,.appsElementsLinkInsertionCard,.appsElementsLinkInsertionContent,.docs-smartchip-card,.docs-preview-card,.kix-smart-canvas-menu,.docs-at-menu,.docs-smart-canvas-scrollable-inputless-insert-menu,.apps-search-menu,.appsElementsPositionedSurfaceContainer,.docsCowWizPositionedSurfaceSurface,.appsKixClientUiWizHeaderFooterSurfaceHeaderFooterSurface{background:var(--gddm-bg-popup)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important;box-shadow:0 0 0 1px var(--gddm-border),0 4px 16px rgba(0,0,0,.5)!important}
 .goog-menuitem,.apps-menuitem,.docs-toolbar-mode-switcher-menu-label,.docs-inline-insert-menu-item,.javascriptMaterialdesignGm3WizListShared-list-item,.javascriptMaterialdesignGm3WizListShared-list-item__primary-text{background:transparent!important;color:var(--gddm-text-primary)!important}
 .goog-dimension-picker-unhighlighted{background:var(--gddm-bg-elevated)!important;border-color:var(--gddm-border)!important}
@@ -170,7 +152,6 @@ input.docs-omnibox-input,.assisted-actions-toolbar-omnibox,#docs-toolbar-wrapper
 .javascriptMaterialdesignGm3WizButtonFilledTonal-button{background:var(--gddm-bg-hover)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important}
 .jfk-tooltip,.docs-gm-tooltip{background:var(--gddm-bg-popup)!important;color:var(--gddm-text-primary)!important;border-color:var(--gddm-border)!important;box-shadow:0 0 0 1px var(--gddm-border),0 2px 10px rgba(0,0,0,.45)!important}
 }
-
 :root[data-gddm-enabled="1"] ::selection{background:var(--gddm-selection);color:var(--gddm-text-primary)}
 :root[data-gddm-enabled="1"] ::-webkit-scrollbar-track{background-color:var(--gddm-bg-workspace)!important}
 :root[data-gddm-enabled="1"] ::-webkit-scrollbar-thumb{background-color:var(--gddm-border)!important}
@@ -182,8 +163,6 @@ input.docs-omnibox-input,.assisted-actions-toolbar-omnibox,#docs-toolbar-wrapper
 :root[data-gddm-enabled="1"][data-gddm-light-page="1"] ::selection{background:rgba(26,115,232,.22);color:#202124}
 :root[data-gddm-enabled="1"][data-gddm-light-page="1"] .goog-color-menu-button-indicator:is([style*="border-bottom-color: rgb(0, 0, 0)"],[style*="border-bottom-color:rgb(0,0,0)"],[style*="border-bottom-color: #000"],[style*="border-bottom-color:#000"]){border-bottom-color:#000!important}
 }
-
-/* Print Safety Override */
 @media print {
 :root,:root[data-gddm-enabled="1"]{color-scheme:light!important;background:#fff!important;color:#000!important;filter:none!important}
 :root[data-gddm-enabled="1"]{
