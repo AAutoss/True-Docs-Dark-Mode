@@ -741,19 +741,20 @@ def main():
                 }"""
                 dark_layout_rects = page.evaluate(read_layout_rects_js, rect_selectors)
 
-                # Verify Keep page white keeps 0px layout shift and identical page edge shadow (no 1px optical ring jump)
-                charcoal_shadow = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).boxShadow")
-                assert "1px" not in charcoal_shadow, f"Charcoal page should not have a 1px outer ring, got {charcoal_shadow}"
+                # Verify Keep page white keeps 0px layout shift and transparent page border-color/no 1px ring jump
+                charcoal_edge = page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.kix-page-paginated')); return { shadow: cs.boxShadow, border: cs.borderTopColor }; }")
+                assert "1px" not in charcoal_edge["shadow"], f"Charcoal page should not have a 1px outer ring, got {charcoal_edge}"
+                assert parse_rgba(charcoal_edge["border"])[3] == 0.0, f"Charcoal page border-color should be transparent, got {charcoal_edge}"
                 page.evaluate("() => document.documentElement.setAttribute('data-gddm-light-page', '1')")
                 page.wait_for_timeout(100)
-                lp_shadow = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).boxShadow")
+                lp_edge = page.evaluate("() => { const cs = getComputedStyle(document.querySelector('.kix-page-paginated')); return { shadow: cs.boxShadow, border: cs.borderTopColor }; }")
                 lp_rects = page.evaluate(read_layout_rects_js, rect_selectors)
-                assert lp_shadow == charcoal_shadow, f"Keep page white shadow changed: dark={charcoal_shadow}, lightPage={lp_shadow}"
+                assert lp_edge == charcoal_edge, f"Keep page white edge changed: dark={charcoal_edge}, lightPage={lp_edge}"
                 assert lp_rects == dark_layout_rects, f"Keep page white caused layout shift: dark={dark_layout_rects}, lightPage={lp_rects}"
                 page.evaluate("() => { document.documentElement.setAttribute('data-gddm-light-page', '0'); document.documentElement.setAttribute('data-gddm-preset', 'oled'); }")
                 page.wait_for_timeout(100)
-                oled_shadow = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).boxShadow")
-                assert "1px" in oled_shadow, f"OLED dark page should keep subtle 1px border ring, got {oled_shadow}"
+                oled_border = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).borderTopColor")
+                assert parse_rgba(oled_border)[:3] == (38, 41, 51), f"OLED dark page should keep subtle #262933 border, got {oled_border}"
                 page.evaluate("() => document.documentElement.setAttribute('data-gddm-preset', 'charcoal')")
                 page.wait_for_timeout(100)
 
