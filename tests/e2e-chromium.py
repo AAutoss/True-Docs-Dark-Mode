@@ -741,6 +741,22 @@ def main():
                 }"""
                 dark_layout_rects = page.evaluate(read_layout_rects_js, rect_selectors)
 
+                # Verify Keep page white keeps 0px layout shift and identical page edge shadow (no 1px optical ring jump)
+                charcoal_shadow = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).boxShadow")
+                assert "1px" not in charcoal_shadow, f"Charcoal page should not have a 1px outer ring, got {charcoal_shadow}"
+                page.evaluate("() => document.documentElement.setAttribute('data-gddm-light-page', '1')")
+                page.wait_for_timeout(100)
+                lp_shadow = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).boxShadow")
+                lp_rects = page.evaluate(read_layout_rects_js, rect_selectors)
+                assert lp_shadow == charcoal_shadow, f"Keep page white shadow changed: dark={charcoal_shadow}, lightPage={lp_shadow}"
+                assert lp_rects == dark_layout_rects, f"Keep page white caused layout shift: dark={dark_layout_rects}, lightPage={lp_rects}"
+                page.evaluate("() => { document.documentElement.setAttribute('data-gddm-light-page', '0'); document.documentElement.setAttribute('data-gddm-preset', 'oled'); }")
+                page.wait_for_timeout(100)
+                oled_shadow = page.evaluate("() => getComputedStyle(document.querySelector('.kix-page-paginated')).boxShadow")
+                assert "1px" in oled_shadow, f"OLED dark page should keep subtle 1px border ring, got {oled_shadow}"
+                page.evaluate("() => document.documentElement.setAttribute('data-gddm-preset', 'charcoal')")
+                page.wait_for_timeout(100)
+
                 page.screenshot(path=str(SCREENSHOT_DIR / "01-dark-pages.png"))
 
                 # 4. Pageless mode check (chrome, ruler, sidebar, and editor must all be uniform #1e1f22)

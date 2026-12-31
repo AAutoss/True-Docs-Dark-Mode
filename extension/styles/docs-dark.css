@@ -1,7 +1,7 @@
 @media screen{
 :root[data-gddm-enabled="1"]{
 color-scheme:dark;
---dw:#131417;--dp:#1e1f22;--de:#25272c;--du:#2b2d33;--dh:#32353d;--db:#3a3e47;--dt:#e6e8ec;--ds:#9aa0a6;--da:#8ab4f8;--dl:rgba(138,180,248,.34);--dc:#e8f0fe;--dk:var(--dc);--df:var(--dt);--di:var(--dt);
+--dw:#131417;--dp:#1e1f22;--de:#25272c;--du:#2b2d33;--dh:#32353d;--db:#3a3e47;--dt:#e6e8ec;--ds:#9aa0a6;--da:#8ab4f8;--dl:rgba(138,180,248,.34);--dc:#e8f0fe;--dk:var(--dc);--df:var(--dt);--di:var(--dt);--dr:0 2px 12px rgba(0,0,0,.45);
 --gm3-sys-color-background:var(--dw);--gm3-sys-color-surface:var(--dp);--gm3-sys-color-surface-dim:var(--dw);--gm3-sys-color-surface-bright:var(--dh);--gm3-sys-color-surface-variant:var(--du);
 --gm3-sys-color-surface-container-lowest:var(--dp);--gm3-sys-color-surface-container-low:var(--dp);--gm3-sys-color-surface-container:var(--de);--gm3-sys-color-surface-container-high:var(--du);--gm3-sys-color-surface-container-highest:var(--dh);
 --gm3-sys-color-on-surface:var(--dt);--gm3-sys-color-on-surface-rgb:230,232,236;--gm3-sys-color-on-surface-variant:var(--ds);--gm3-sys-color-on-surface-variant-rgb:154,160,166;
@@ -15,11 +15,11 @@ color-scheme:dark;
 background:var(--dw)!important;color:var(--dt);
 &[data-gddm-preset="slate"]{--dw:#0f141b;--dp:#181e27;--de:#1f2733;--du:#26303f;--dh:#2d394b;--db:#364459;--dt:#e4eaf2;--ds:#96a3b6;--da:#7cb3ff;--gm3-sys-color-on-surface-rgb:228,234,242;--gm3-sys-color-on-surface-variant-rgb:150,163,182;--gm3-sys-color-primary-rgb:124,179,255;--gm3-sys-color-on-primary:#0a2142;--gm3-sys-color-primary-container:#243b5a;--gm3-sys-color-on-secondary:#151c24;--gm3-sys-color-outline:#556782}
 &[data-gddm-preset="midnight"]{--dw:#0a0b0d;--dp:#131418;--de:#1b1d23;--du:#22252d;--dh:#2a2e38;--db:#323744;--dt:#eceef2;--ds:#989ea8;--da:#8ab4f8;--gm3-sys-color-on-surface-rgb:236,238,242;--gm3-sys-color-on-surface-variant-rgb:152,158,168;--gm3-sys-color-primary-container:#253752;--gm3-sys-color-on-secondary:#13151a;--gm3-sys-color-outline:#525a6c}
-&[data-gddm-preset="oled"]{--dw:#000;--dp:#000;--de:#101114;--du:#181a1f;--dh:#23262e;--db:#262933;--dt:#eef0f4;--ds:#989ea8;--da:#8ab4f8;--gm3-sys-color-on-surface-rgb:238,240,244;--gm3-sys-color-on-surface-variant-rgb:152,158,168;--gm3-sys-color-primary-container:#1e304a;--gm3-sys-color-on-secondary:#000;--gm3-sys-color-outline:#454b59}
-&[data-gddm-light-page="1"]{--dk:#202124;--dl:rgba(26,115,232,.22);--df:#202124;--di:#000}
+&[data-gddm-preset="oled"]{--dw:#000;--dp:#000;--de:#101114;--du:#181a1f;--dh:#23262e;--db:#262933;--dt:#eef0f4;--ds:#989ea8;--da:#8ab4f8;--dr:0 0 0 1px var(--db),0 2px 12px rgba(0,0,0,.45);--gm3-sys-color-on-surface-rgb:238,240,244;--gm3-sys-color-on-surface-variant-rgb:152,158,168;--gm3-sys-color-primary-container:#1e304a;--gm3-sys-color-on-secondary:#000;--gm3-sys-color-outline:#454b59}
+&[data-gddm-light-page="1"]{--dk:#202124;--dl:rgba(26,115,232,.22);--df:#202124;--di:#000;--dr:0 2px 12px rgba(0,0,0,.45)}
 body,.kix-appview-editor,.kix-appview-editor-container,#docs-editor,#docs-editor-container{background:var(--dw)!important;color:var(--dt)}
 .kix-page-paginated,.kix-page,.kix-page-content-wrapper{background:var(--dp)!important}
-.kix-page-paginated{border-color:var(--db)!important;box-shadow:0 0 0 1px var(--db),0 2px 12px rgba(0,0,0,.45)!important}
+.kix-page-paginated{border-color:var(--db)!important;box-shadow:var(--dr)!important}
 body:is(.docs-body-pageless,:has(.kix-pageless-mode,.kix-pageless-content,.navigation-widget-in-pageless-format)){&,& :is(#docs-editor,#docs-editor-container,.kix-appview-editor,.kix-appview-editor-container,#docs-chrome,.docs-titlebar-buttons,#kix-horizontal-ruler-container,#kix-horizontal-ruler,#kix-vertical-ruler-container,#kix-vertical-ruler,.docs-ruler-background,.docs-ruler-background-inner,.docs-ruler-face,.left-sidebar-container,.outlines-widget-chaptered .kix-outlines-widget-header-contents,.companion-app-switcher-container){background:var(--dp)!important;border-color:var(--db)!important}}
 .kix-pageless-content,.kix-appview-editor.kix-pageless-mode,.kix-pageless-page-content{background:var(--dp)!important;border-color:var(--db)!important}
 .kix-document-top-shadow-container{background:transparent!important;box-shadow:none!important}
