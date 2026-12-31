@@ -157,9 +157,11 @@ describe('security-audit: manifest.json & Assets', () => {
     // Collect every i18n key referenced in manifest.json, popup.html, and popup.js
     const manifestRaw = fs.readFileSync(manifestPath, 'utf8');
     const popupHtml = fs.readFileSync(path.join(extDir, 'popup/popup.html'), 'utf8');
-    const referencedKeys = new Set(['stOn', 'stAuto', 'stOff', 'scCopied']);
+    const popupJs = fs.readFileSync(path.join(extDir, 'popup/popup.js'), 'utf8');
+    const referencedKeys = new Set();
     for (const m of manifestRaw.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)) referencedKeys.add(m[1]);
     for (const m of popupHtml.matchAll(/data-i18n(?:-(?:aria|title))?="([A-Za-z0-9_]+)"/g)) referencedKeys.add(m[1]);
+    for (const m of popupJs.matchAll(/\bt\('([A-Za-z0-9_]+)'/g)) referencedKeys.add(m[1]);
     for (const key of referencedKeys) {
       assert.ok(enMsgs[key]?.message, `Default locale "en" missing referenced key: ${key}`);
     }
@@ -218,6 +220,18 @@ describe('security-audit: Static Code & Bundle Audit', () => {
       const scanned = ext === '.js' || ext === '.mjs' ? stripJsComments(raw) : raw;
 
       for (const rx of forbiddenCodePatterns) {
+        if (rel === 'popup/popup.js' && rx.source === '\\bfetch\\s*\\(') {
+          const fetchMatches = Array.from(scanned.matchAll(/\bfetch\s*\(/g));
+          for (const m of fetchMatches) {
+            const slice = scanned.slice(m.index, m.index + 80);
+            assert.match(
+              slice,
+              /^fetch\((?:chrome\.runtime|rt)\.getURL\('_locales\/'\+[a-zA-Z0-9_]+\+'\/messages\.json'\)\)/,
+              `popup/popup.js fetch() may only load local _locales/<lang>/messages.json, got: ${slice}`
+            );
+          }
+          continue;
+        }
         assert.doesNotMatch(scanned, rx, `${rel} matched forbidden pattern ${rx}`);
       }
 
