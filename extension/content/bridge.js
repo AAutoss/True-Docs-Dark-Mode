@@ -7,8 +7,9 @@ const handled=new WeakSet(),attached=new WeakSet();
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
 function sysDark(){
+if(sysMql)return Boolean(sysMql.matches);
 try{if(typeof window!=='undefined'&&typeof window.matchMedia==='function')return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){}
-return Boolean(sysMql&&sysMql.matches);
+return false;
 }
 function applyDom(mode,on,pre,syncAuto,lp,di){
 curOn=Boolean(on);

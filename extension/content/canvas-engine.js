@@ -8,6 +8,7 @@ const SH_SEL='.navigation-widget,.left-sidebar-container,.docs-material';
 const S_BASE=['globalAlpha','globalCompositeOperation','filter','shadowBlur'],S_SH=['shadowColor','shadowOffsetX','shadowOffsetY'];
 const S_TXT=['font','textAlign','textBaseline','direction','letterSpacing','wordSpacing'],S_STR=['lineWidth','lineCap','lineJoin','miterLimit','lineDashOffset'];
 const ALL_ST=[].concat(S_BASE,S_SH,S_TXT,S_STR,['imageSmoothingEnabled']);
+const S_MD=[S_BASE,S_BASE.concat(S_TXT),S_BASE.concat(S_STR),S_BASE.concat(S_TXT,S_STR),S_BASE.concat(['imageSmoothingEnabled'])];
 const RST_ST={globalAlpha:1,globalCompositeOperation:'source-over',shadowBlur:0,shadowOffsetX:0,shadowOffsetY:0,shadowColor:'rgba(0, 0, 0, 0)',filter:'none',imageSmoothingEnabled:true,lineDash:[]};
 const SIMPLE=['scale','rotate','translate','transform','setTransform','resetTransform'];
 const WM=WeakMap,WS=WeakSet,F=x=>typeof x==='function';
@@ -46,7 +47,7 @@ const CSSSh=gc('CSSStyleSheet',typeof CSSStyleSheet!=='undefined'?CSSStyleSheet:
 const P2D=gc('Path2D',typeof Path2D!=='undefined'?Path2D:null);
 const origGC=HCvs&&HCvs.prototype&&F(HCvs.prototype.getContext)?HCvs.prototype.getContext:null;
 let curEn=false,curPre='charcoal',curLp=false,curDi=false,isPr=false,isRep=false;
-const ctxSt=new WM(),byp=new WS(),tLogs=new WM(),kixC=new WM(),cGen=new WM(),tiles=new Set(),okCtx=new WS(),badCtx=new WS();
+const ctxSt=new WM(),tLogs=new WM(),kixC=new WM(),cGen=new WM(),tiles=new Set(),okCtx=new WS(),badCtx=new WS();
 function mkRef(o){
 const C=(win&&F(win.WeakRef)&&win.WeakRef)||(typeof WeakRef==='function'?WeakRef:null);
 return C&&o&&(typeof o==='object'||F(o))?new C(o):{deref:()=>o};
@@ -152,25 +153,36 @@ if((typeof ctx.globalAlpha==='number'&&ctx.globalAlpha<0.999)||(ctx.globalCompos
 const p=ce.parseColor(raw);return Boolean(p&&p.a>=0.999);
 }
 function cpP(ctx,ks,out){for(let i=0;i<ks.length;i++){const k=ks[i],v=ctx[k];if(v!==undefined)out[k]=v;}}
-function eqSn(a,b){
-if(!a||!b)return false;
-const ka=Object.keys(a);if(ka.length!==Object.keys(b).length)return false;
-for(let i=0;i<ka.length;i++){
-const k=ka[i];
-if(k==='lineDash'){const da=a.lineDash,db=b.lineDash;if(!db||da.length!==db.length)return false;for(let j=0;j<da.length;j++)if(da[j]!==db[j])return false;}
-else if(a[k]!==b[k])return false;
+function getDash(ctx,st){
+if(st&&st.ds!==undefined)return st.ds;
+let d=null;
+if(F(ctx.getLineDash)){try{const r=ctx.getLineDash();if(Array.isArray(r)&&r.length>0)d=r;}catch(_){}}
+if(st)st.ds=d;
+return d;
 }
+function eqD(a,b){
+if(a===b)return true;
+if(!a||!b||a.length!==b.length)return false;
+for(let i=0;i<a.length;i++)if(a[i]!==b[i])return false;
 return true;
 }
 function snapS(ctx,st,md){
+const ks=S_MD[md],ls=st&&st.lmd===md?st.ls:null,hd=md===2||md===3,d=hd?getDash(ctx,st):null;
+if(ls){
+let eq=true;
+for(let i=0;i<ks.length;i++){const k=ks[i];if(ctx[k]!==ls[k]){eq=false;break;}}
+if(eq){
+if(ls.shadowBlur){for(let i=0;i<S_SH.length;i++){const k=S_SH[i];if(ctx[k]!==ls[k]){eq=false;break;}}}
+else if(ls.shadowColor!==undefined)eq=false;
+}
+if(eq&&hd&&!eqD(d,ls.lineDash||null))eq=false;
+if(eq)return ls;
+}
 const sn={};
-cpP(ctx,S_BASE,sn);
+cpP(ctx,ks,sn);
 if(sn.shadowBlur)cpP(ctx,S_SH,sn);
-if(md===1||md===3)cpP(ctx,S_TXT,sn);
-if(md===2||md===3){cpP(ctx,S_STR,sn);if(F(ctx.getLineDash)){try{const d=ctx.getLineDash();if(Array.isArray(d)&&d.length>0)sn.lineDash=d;}catch(_){}}}
-if(md===4)cpP(ctx,['imageSmoothingEnabled'],sn);
-if(st&&eqSn(sn,st.ls))return st.ls;
-if(st)st.ls=sn;
+if(d)sn.lineDash=d;
+if(st){st.ls=sn;st.lmd=md;}
 return sn;
 }
 function appS(ctx,sn,oLD){
@@ -185,8 +197,7 @@ if(t.ops.length===0&&t.initialMatrix===null)t.initialMatrix=capMat(ctx,st);
 if(t.ops.length>=MAX_OP){t.overflow=true;t.ops.length=0;return;}
 t.ops.push(op);
 }
-const recOp=(ctx,st,op)=>{if(!isRep&&isKixCanvas(ctx.canvas))pushOp(getLog(ctx.canvas),ctx,st,op);};
-const rt0={ce,ctxSt,byp,isCvsDark,isDimImg,gp:()=>curPre,isKix:isKixCanvas,recOp,pushOp,clrLog,getLog,isRep:()=>isRep,isOpq,cssSc,capMat,rCov,clsD,clsP,isVol,mkRef,snapS};
+const rt0={ce,ctxSt,cGen,isCvsDark,isDimImg,gp:()=>curPre,isKix:isKixCanvas,pushOp,clrLog,getLog,isRep:()=>isRep,isOpq,cssSc,capMat,rCov,clsD,clsP,isVol,mkRef,snapS};
 function patchP(proto){
 if(!proto)return null;
 if(pProtos.has(proto)){const ex=pProtos.get(proto);ex.sr(rt0);return ex;}
@@ -195,51 +206,55 @@ const mkA=p=>{const d=Object.getOwnPropertyDescriptor(proto,p),fb=new WM();retur
 const fA=mkA('fillStyle'),sA=mkA('strokeStyle');
 function gs(ctx){
 let s=rt.ctxSt.get(ctx);
+const c=ctx&&ctx.canvas,g=c?rt.cGen.get(c)||0:0;
 if(!s){
 let f='#000000',k='#000000';
 try{f=fA.g.call(ctx)||'#000000';}catch(_){}
 try{k=sA.g.call(ctx)||'#000000';}catch(_){}
-s={fillStyle:f,strokeStyle:k,sk:[],pb:null,cx:0,cy:0,sx:0,sy:0,hc:false,md:true,lm:null,cg:-1,ls:null};
+s={fillStyle:f,strokeStyle:k,nf:f,ns:k,sk:[],pb:null,cx:0,cy:0,sx:0,sy:0,hc:false,md:true,lm:null,cg:-1,rg:g,ls:null,lmd:-1,ds:undefined};
 rt.ctxSt.set(ctx,s);
+}else if(s.rg!==g){
+s.fillStyle=s.strokeStyle=s.nf=s.ns='#000000';s.sk.length=0;s.pb=null;s.cx=s.cy=s.sx=s.sy=0;s.hc=false;s.md=true;s.lm=null;s.cg=-1;s.rg=g;s.ls=null;s.lmd=-1;s.ds=null;
 }
 return s;
 }
-function wrS(p,ac){
+function wrS(p,ac,nk){
 Object.defineProperty(proto,p,{configurable:true,enumerable:true,get:function(){return gs(this)[p];},set:function(v){
-if(rt.byp.has(this)){ac.s.call(this,v);return;}
 const st=gs(this);
 if(typeof v==='string'){
-ac.s.call(this,v);
-if(v===st[p]||rt.ce.parseColor(v)!==null){st[p]=v;return;}
-try{if(v.trim().toLowerCase()===String(ac.g.call(this)).toLowerCase())st[p]=v;}catch(_){}
-}else if(v&&typeof v==='object'){ac.s.call(this,v);st[p]=v;}
+if(v===st[p]){if(st[nk]!==v&&(!rt.isCvsDark()||!rt.isKix(this.canvas))){ac.s.call(this,v);st[nk]=v;}return;}
+if(rt.ce.parseColor(v)!==null){
+st[p]=v;
+if(!rt.isCvsDark()||!rt.isKix(this.canvas)){ac.s.call(this,v);st[nk]=v;}
+return;
+}
+ac.s.call(this,v);st[nk]=undefined;
+try{if(v.trim().toLowerCase()===String(ac.g.call(this)).toLowerCase()){st[p]=v;st[nk]=v;}}catch(_){}
+}else if(v&&typeof v==='object'){ac.s.call(this,v);st[p]=v;st[nk]=v;}
 }});
 }
-wrS('fillStyle',fA);wrS('strokeStyle',sA);
+wrS('fillStyle',fA,'nf');wrS('strokeStyle',sA,'ns');
 const o={};
 const ms=['save','restore','reset','setLineDash','beginPath','closePath','clip','clearRect','fillRect','strokeRect','fillText','strokeText','fill','stroke','drawImage','putImageData'].concat(SIMPLE,Object.keys(PU));
 for(let i=0;i<ms.length;i++)if(F(proto[ms[i]]))o[ms[i]]=proto[ms[i]];
-function withT(ctx,kix,isS,raw,role,fn){
-if(!kix||!rt.isCvsDark()||typeof raw!=='string')return fn();
-const tr=rt.ce.transformColor(raw,role,rt.gp());
-if(tr===raw)return fn();
-const set=isS?sA.s:fA.s;
-rt.byp.add(ctx);try{set.call(ctx,tr);}finally{rt.byp.delete(ctx);}
-try{return fn();}finally{rt.byp.add(ctx);try{set.call(ctx,raw);}finally{rt.byp.delete(ctx);}}
+function withT(ctx,st,kix,isS,raw,role,fn){
+const tgt=kix&&rt.isCvsDark()&&typeof raw==='string'?rt.ce.transformColor(raw,role,rt.gp()):raw;
+const nk=isS?'ns':'nf';
+if(st[nk]!==tgt){(isS?sA.s:fA.s).call(ctx,tgt);st[nk]=tgt;}
+return fn();
 }
-function runD(ctx,st,nm,isS,md,role,raw,args){
-const kix=rt.isKix(ctx.canvas);
+function runD(ctx,st,kix,nm,isS,md,role,raw,args){
 if(kix&&!rt.isRep()){const t=rt.getLog(ctx.canvas);if(!t.overflow)rt.pushOp(t,ctx,st,{type:'draw',name:nm,isStroke:isS,role,rawStyle:raw,matrix:rt.capMat(ctx,st),snap:rt.snapS(ctx,st,md),args});}
-return withT(ctx,kix,isS,raw,role,()=>o[nm].apply(ctx,args));
+return withT(ctx,st,kix,isS,raw,role,()=>o[nm].apply(ctx,args));
 }
-if(o.save)proto.save=function(){const st=gs(this);st.sk.push({f:st.fillStyle,s:st.strokeStyle,c:st.hc});st.md=true;rt.recOp(this,st,{type:'call',name:'save',args:[]});return o.save.call(this);};
-if(o.restore)proto.restore=function(){const st=gs(this);if(st.sk.length>0){const v=st.sk.pop();st.fillStyle=v.f;st.strokeStyle=v.s;st.hc=v.c;}const r=o.restore.call(this);st.md=true;rt.recOp(this,st,{type:'call',name:'restore',args:[],afterMatrix:rt.capMat(this,st)});return r;};
-if(o.reset)proto.reset=function(){const s=gs(this);s.fillStyle=s.strokeStyle='#000000';s.sk.length=0;s.pb=null;s.cx=s.cy=s.sx=s.sy=0;s.hc=false;s.md=true;s.ls=null;if(!rt.isRep()&&rt.isKix(this.canvas))rt.clrLog(this.canvas,null,s);return o.reset.call(this);};
-for(const nm of SIMPLE){const fn=o[nm];if(fn)proto[nm]=function(...a){const st=gs(this);st.md=true;rt.recOp(this,st,{type:'call',name:nm,args:a});return fn.apply(this,a);};}
-if(o.setLineDash)proto.setLineDash=function(seg){rt.recOp(this,gs(this),{type:'call',name:'setLineDash',args:[Array.isArray(seg)?seg.slice():seg]});return o.setLineDash.call(this,seg);};
-if(o.beginPath)proto.beginPath=function(){const s=gs(this);s.pb=null;s.cx=s.cy=s.sx=s.sy=0;rt.recOp(this,s,{type:'call',name:'beginPath',args:[]});return o.beginPath.call(this);};
-if(o.closePath)proto.closePath=function(){const s=gs(this);s.cx=s.sx;s.cy=s.sy;rt.recOp(this,s,{type:'call',name:'closePath',args:[]});return o.closePath.call(this);};
-for(const nm of Object.keys(PU)){const fn=o[nm],u=PU[nm];if(fn)proto[nm]=function(...a){const st=gs(this);u(st,a);rt.recOp(this,st,{type:'call',name:nm,args:a});return fn.apply(this,a);};}
+if(o.save)proto.save=function(){const st=gs(this);st.sk.push({f:st.fillStyle,s:st.strokeStyle,c:st.hc,d:st.ds,nf:st.nf,ns:st.ns});st.md=true;if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,st,{type:'call',name:'save',args:[]});return o.save.call(this);};
+if(o.restore)proto.restore=function(){const st=gs(this);if(st.sk.length>0){const v=st.sk.pop();st.fillStyle=v.f;st.strokeStyle=v.s;st.hc=v.c;st.ds=v.d;st.nf=v.nf;st.ns=v.ns;}else{st.nf=st.ns=st.ds=undefined;}const r=o.restore.call(this);st.md=true;if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,st,{type:'call',name:'restore',args:[],afterMatrix:rt.capMat(this,st)});return r;};
+if(o.reset)proto.reset=function(){const s=gs(this);s.fillStyle=s.strokeStyle=s.nf=s.ns='#000000';s.sk.length=0;s.pb=null;s.cx=s.cy=s.sx=s.sy=0;s.hc=false;s.md=true;s.ls=null;s.lmd=-1;s.ds=null;if(!rt.isRep()&&rt.isKix(this.canvas))rt.clrLog(this.canvas,null,s);return o.reset.call(this);};
+for(const nm of SIMPLE){const fn=o[nm];if(fn)proto[nm]=function(...a){const st=gs(this);st.md=true;if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,st,{type:'call',name:nm,args:a});return fn.apply(this,a);};}
+if(o.setLineDash)proto.setLineDash=function(seg){const st=gs(this),cp=Array.isArray(seg)?seg.slice():seg;let ok=Array.isArray(cp);if(ok)for(let i=0;i<cp.length;i++)if(typeof cp[i]!=='number'||!Number.isFinite(cp[i])||cp[i]<0){ok=false;break;}if(ok)st.ds=cp.length>0?cp:null;else st.ds=undefined;if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,st,{type:'call',name:'setLineDash',args:[cp]});return o.setLineDash.call(this,seg);};
+if(o.beginPath)proto.beginPath=function(){const s=gs(this);s.pb=null;s.cx=s.cy=s.sx=s.sy=0;if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,s,{type:'call',name:'beginPath',args:[]});return o.beginPath.call(this);};
+if(o.closePath)proto.closePath=function(){const s=gs(this);s.cx=s.sx;s.cy=s.sy;if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,s,{type:'call',name:'closePath',args:[]});return o.closePath.call(this);};
+for(const nm of Object.keys(PU)){const fn=o[nm],u=PU[nm];if(fn)proto[nm]=function(...a){const st=gs(this);u(st,a);if(!rt.isRep()&&rt.isKix(this.canvas))rt.pushOp(rt.getLog(this.canvas),this,st,{type:'call',name:nm,args:a});return fn.apply(this,a);};}
 if(o.clip)proto.clip=function(...a){const st=gs(this);st.hc=true;if(!rt.isRep()&&rt.isKix(this.canvas)){const t=rt.getLog(this.canvas);if(!t.overflow)rt.pushOp(t,this,st,{type:'clip',args:a,matrix:rt.capMat(this,st)});}return o.clip.apply(this,a);};
 if(o.clearRect)proto.clearRect=function(x,y,w,h){
 if(!rt.isRep()&&rt.isKix(this.canvas)){
@@ -251,24 +266,29 @@ if(!t.overflow)rt.pushOp(t,this,st,{type:'call',name:'clearRect',args:[x,y,w,h],
 return o.clearRect.call(this,x,y,w,h);
 };
 if(o.fillRect)proto.fillRect=function(x,y,w,h){
+const kix=rt.isKix(this.canvas);
+if(!kix)return o.fillRect.call(this,x,y,w,h);
 const st=gs(this),raw=st.fillStyle;let role=rt.clsD(this,st,w,h,raw,20),cov=null;
 if(role==='surface'&&typeof raw==='string'){const p=rt.ce.parseColor(raw),a=typeof this.globalAlpha==='number'?this.globalAlpha:1;if(p&&p.a*a>0.05&&p.a*a<=0.72){cov=rt.rCov(this,st,this.canvas,x,y,w,h);if(cov<0.8)role='overlay';}}
-if(!rt.isRep()&&!st.hc&&rt.isKix(this.canvas)&&rt.isOpq(this,raw)){if(cov===null)cov=rt.rCov(this,st,this.canvas,x,y,w,h);if(cov>=0.98)rt.clrLog(this.canvas,this,st);}
-return runD(this,st,'fillRect',false,0,role,raw,[x,y,w,h]);
+if(!rt.isRep()&&!st.hc&&rt.isOpq(this,raw)){if(cov===null)cov=rt.rCov(this,st,this.canvas,x,y,w,h);if(cov>=0.98)rt.clrLog(this.canvas,this,st);}
+return runD(this,st,kix,'fillRect',false,0,role,raw,[x,y,w,h]);
 };
-if(o.strokeRect)proto.strokeRect=function(x,y,w,h){const st=gs(this);return runD(this,st,'strokeRect',true,2,'stroke',st.strokeStyle,[x,y,w,h]);};
-if(o.fillText)proto.fillText=function(...a){const st=gs(this);return runD(this,st,'fillText',false,1,'text',st.fillStyle,a);};
-if(o.strokeText)proto.strokeText=function(...a){const st=gs(this);return runD(this,st,'strokeText',true,3,'stroke',st.strokeStyle,a);};
-if(o.fill)proto.fill=function(...a){const st=gs(this),raw=st.fillStyle,pa=a.length>0&&a[0]&&typeof a[0]==='object'?a[0]:null;return runD(this,st,'fill',false,0,rt.clsP(this,st,raw,pa),raw,a);};
-if(o.stroke)proto.stroke=function(...a){
+if(o.strokeRect)proto.strokeRect=function(x,y,w,h){const kix=rt.isKix(this.canvas);if(!kix)return o.strokeRect.call(this,x,y,w,h);const st=gs(this);return runD(this,st,kix,'strokeRect',true,2,'stroke',st.strokeStyle,[x,y,w,h]);};
+if(o.fillText)proto.fillText=function(){const kix=rt.isKix(this.canvas);if(!kix)return o.fillText.apply(this,arguments);const st=gs(this);return runD(this,st,kix,'fillText',false,1,'text',st.fillStyle,Array.prototype.slice.call(arguments));};
+if(o.strokeText)proto.strokeText=function(){const kix=rt.isKix(this.canvas);if(!kix)return o.strokeText.apply(this,arguments);const st=gs(this);return runD(this,st,kix,'strokeText',true,3,'stroke',st.strokeStyle,Array.prototype.slice.call(arguments));};
+if(o.fill)proto.fill=function(){const kix=rt.isKix(this.canvas);if(!kix)return o.fill.apply(this,arguments);const st=gs(this),raw=st.fillStyle,pa=arguments.length>0&&arguments[0]&&typeof arguments[0]==='object'?arguments[0]:null;return runD(this,st,kix,'fill',false,0,rt.clsP(this,st,raw,pa),raw,Array.prototype.slice.call(arguments));};
+if(o.stroke)proto.stroke=function(){
+const kix=rt.isKix(this.canvas);if(!kix)return o.stroke.apply(this,arguments);
 const st=gs(this),raw=st.strokeStyle;let role='stroke';
 if(typeof raw==='string'){const{sx,sy}=rt.cssSc(this,st),lw=typeof this.lineWidth==='number'?this.lineWidth:1;if(lw*Math.max(sx,sy)>=8){const p=rt.ce.parseColor(raw);if(p&&rt.ce.relativeLuminance(p)>0.45)role='surface';}}
-return runD(this,st,'stroke',true,2,role,raw,a);
+return runD(this,st,kix,'stroke',true,2,role,raw,Array.prototype.slice.call(arguments));
 };
-if(o.drawImage)proto.drawImage=function(...a){
+if(o.drawImage)proto.drawImage=function(){
 const kix=rt.isKix(this.canvas);
-if(!rt.isRep()&&kix){const t=rt.getLog(this.canvas);if(rt.isVol(a[0]))t.hasVolatileSource=true;if(!t.overflow){const st=gs(this);rt.pushOp(t,this,st,{type:'drawImage',sourceRef:rt.mkRef(a[0]),matrix:rt.capMat(this,st),snap:rt.snapS(this,st,4),rest:a.slice(1)});}}
-if(kix&&rt.isDimImg()){const pv=this.filter;try{this.filter=pv&&pv!=='none'?pv+' brightness(0.86)':'brightness(0.86)';}catch(_){}try{return o.drawImage.apply(this,a);}finally{try{this.filter=pv!==undefined?pv:'none';}catch(_){}}}
+if(!kix)return o.drawImage.apply(this,arguments);
+const a=Array.prototype.slice.call(arguments);
+if(!rt.isRep()){const t=rt.getLog(this.canvas);if(rt.isVol(a[0]))t.hasVolatileSource=true;if(!t.overflow){const st=gs(this);rt.pushOp(t,this,st,{type:'drawImage',sourceRef:rt.mkRef(a[0]),matrix:rt.capMat(this,st),snap:rt.snapS(this,st,4),rest:a.slice(1)});}}
+if(rt.isDimImg()){const pv=this.filter;try{this.filter=pv&&pv!=='none'?pv+' brightness(0.86)':'brightness(0.86)';}catch(_){}try{return o.drawImage.apply(this,a);}finally{try{this.filter=pv!==undefined?pv:'none';}catch(_){}}}
 return o.drawImage.apply(this,a);
 };
 if(o.putImageData)proto.putImageData=function(...a){if(!rt.isRep()&&rt.isKix(this.canvas))rt.getLog(this.canvas).hasVolatileSource=true;return o.putImageData.apply(this,a);};
@@ -296,6 +316,7 @@ pp[nm]=function(...a){let s=bs.get(this);if(!s){s={pb:null};bs.set(this,s);}u(s,
 if(Ctx2D)patchP(Ctx2D.prototype);
 if(Off2D)patchP(Off2D.prototype);
 if(HCvs)patchSz(HCvs.prototype);
+if(OCvs)patchSz(OCvs.prototype);
 if(P2D)patchP2D(P2D.prototype);
 const sRoots=new Set(),trkSR=new WS(),adpSR=new WS();
 let shSheet=null,shTxt='';
@@ -397,7 +418,7 @@ if(dm&&o.drawImage){const pv=ctx.filter;try{ctx.filter=pv&&pv!=='none'?pv+' brig
 else if(o.drawImage)o.drawImage.apply(ctx,[s].concat(op.rest));
 }else if(op.type==='draw'){
 const raw=op.rawStyle,ap=dk&&typeof raw==='string'?ce.transformColor(raw,op.role,curPre):raw,set=op.isStroke?ss:sf;
-byp.add(ctx);try{set.call(ctx,ap);}finally{byp.delete(ctx);}
+set.call(ctx,ap);
 if(o[op.name])o[op.name].apply(ctx,op.args);
 }
 }
@@ -405,8 +426,8 @@ if(o[op.name])o[op.name].apply(ctx,op.args);
 return true;
 }catch(_){return false;}finally{
 try{while(dep>0&&o.restore){o.restore.call(ctx);dep--;}if(sv&&o.restore)o.restore.call(ctx);}catch(_){}
-st.fillStyle=svF;st.strokeStyle=svS;st.md=true;
-byp.add(ctx);try{sf.call(ctx,svF);ss.call(ctx,svS);}catch(_){}finally{byp.delete(ctx);}
+st.fillStyle=svF;st.strokeStyle=svS;st.nf=svF;st.ns=svS;st.md=true;
+try{sf.call(ctx,svF);ss.call(ctx,svS);}catch(_){}
 isRep=false;
 }
 }

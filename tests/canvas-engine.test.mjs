@@ -473,6 +473,16 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     }
     set width(v) {
       this._width = v;
+      if (this._ctx) {
+        const st = getCtxState(this._ctx);
+        st.fillStyle = '#000000';
+        st.strokeStyle = '#000000';
+        rawFillStyleSlot.set(this._ctx, '#000000');
+        rawStrokeStyleSlot.set(this._ctx, '#000000');
+        st.stack.length = 0;
+        st.a = 1; st.b = 0; st.c = 0; st.d = 1; st.e = 0; st.f = 0;
+        this._ctx._lineDash = [];
+      }
     }
 
     get height() {
@@ -480,6 +490,16 @@ function createMockBrowserEnv({ initialEnabled = '1', initialPreset = 'charcoal'
     }
     set height(v) {
       this._height = v;
+      if (this._ctx) {
+        const st = getCtxState(this._ctx);
+        st.fillStyle = '#000000';
+        st.strokeStyle = '#000000';
+        rawFillStyleSlot.set(this._ctx, '#000000');
+        rawStrokeStyleSlot.set(this._ctx, '#000000');
+        st.stack.length = 0;
+        st.a = 1; st.b = 0; st.c = 0; st.d = 1; st.e = 0; st.f = 0;
+        this._ctx._lineDash = [];
+      }
     }
 
     closest(selector) {
@@ -1860,5 +1880,51 @@ describe('canvas-engine: Third-Party Proxy getContext Compatibility (Grammarly /
     const clears = env.nativeCalls.filter((c) => c.op === 'clearRect');
     assert.equal(clears.length, 0, 'Replay must abort before clearRect on closed ImageBitmap');
     assert.ok(resizeCount >= 1, 'Fallback nudge should trigger on unreplayable closed ImageBitmap');
+  });
+
+  it('resets cached native fillStyle/strokeStyle and lineDash when canvas.width or height is reassigned', () => {
+    const env = createMockBrowserEnv({ initialEnabled: '1', initialPreset: 'charcoal' });
+    env.loadScripts();
+
+    const canvas = new env.MockHTMLCanvasElement({
+      classes: ['kix-canvas-tile-content'],
+      width: 800,
+      height: 1000,
+    });
+    const ctx = canvas.getContext('2d');
+
+    // Draw dark-mode text and dashed stroke so lazy native caches are populated
+    ctx.fillStyle = '#000000';
+    ctx.fillText('Before resize', 20, 40);
+    ctx.setLineDash([6, 3]);
+    ctx.strokeStyle = '#000000';
+    ctx.strokeRect(20, 50, 100, 1);
+
+    // Reassigning canvas.width resets native 2D context state per HTML spec
+    canvas.width = 800;
+    env.clearCalls();
+
+    // Draw #000000 text again without reassigning fillStyle -> must re-apply transformed light color!
+    ctx.fillText('After resize', 20, 40);
+    ctx.strokeRect(20, 50, 100, 1);
+
+    const textCall = env.nativeCalls.find((c) => c.op === 'fillText');
+    assert.ok(textCall, 'Expected fillText call after resize');
+    assert.equal(
+      textCall.fillStyle.toLowerCase(),
+      '#e6e8ec',
+      'Post-resize #000000 fillText must not draw black on dark page due to stale nf cache'
+    );
+
+    // Replay into light mode -> post-resize stroke must replay with empty lineDash (no pre-resize [6, 3] leak)
+    env.clearCalls();
+    env.documentElement.dataset.gddmEnabled = '0';
+    const replayedStroke = env.nativeCalls.find((c) => c.op === 'strokeRect');
+    assert.ok(replayedStroke, 'Expected strokeRect replay after resize');
+    assert.deepEqual(
+      ctx.getLineDash(),
+      [],
+      'Post-resize replay must not leak pre-resize lineDash [6, 3]'
+    );
   });
 });
