@@ -19,8 +19,8 @@ Only use this skill when the user explicitly asks to "full-send" or "auto-merge"
    ```powershell
    gh pr merge <pr-number> -R AAutoss/True-Docs-Dark-Mode --squash --delete-branch
    ```
-5. Sync local `main` and clean up the local feature branch:
+5. Sync local `main`, prune stale remote refs, and clean up the local feature branch:
    ```powershell
-   git checkout main; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git pull origin main; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git branch -D <branch-name>
+   git fetch --prune; git checkout main; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git pull origin main; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git branch -D <branch-name>
    ```
-6. Report the merged PR URL and updated `main` commit SHA.
+6. Report the merged PR URL, confirm the linked issue closed, and report the updated `main` commit SHA.
