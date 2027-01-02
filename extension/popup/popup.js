@@ -122,7 +122,7 @@ st.get({enabled:DEF_ON,preset:DEF_PRE,mode:'',lightPage:false,dimImages:false,la
 if(chrome.storage.onChanged)chrome.storage.onChanged.addListener((ch,area)=>{
 if(area!=='local')return;
 const nextOn=ch.enabled?Boolean(ch.enabled.newValue):cur.enabled;
-const nextMode=ch.mode?ch.mode.newValue:(ch.enabled?(nextOn?'on':'off'):cur.mode);
+const nextMode=ch.mode?ch.mode.newValue:(ch.enabled&&cur.mode!=='auto'?(nextOn?'on':'off'):cur.mode);
 const nextPre=ch.preset?ch.preset.newValue:cur.preset;
 const nextLp=ch.lightPage?Boolean(ch.lightPage.newValue):cur.lightPage;
 const nextDi=ch.dimImages?Boolean(ch.dimImages.newValue):cur.dimImages;

@@ -127,7 +127,7 @@ chrome.storage.onChanged.addListener((ch,area)=>{
 if(area!=='local')return;
 const nextOn=ch.enabled?Boolean(ch.enabled.newValue):curOn;
 const nextPre=ch.preset?ch.preset.newValue:curPre;
-const nextMode=ch.mode?ch.mode.newValue:(ch.enabled?(nextOn?'on':'off'):curMode);
+const nextMode=ch.mode?ch.mode.newValue:(ch.enabled&&curMode!=='auto'?(nextOn?'on':'off'):curMode);
 const nextLp=ch.lightPage?Boolean(ch.lightPage.newValue):curLp;
 const nextDi=ch.dimImages?Boolean(ch.dimImages.newValue):curDi;
 if(ch.enabled||ch.mode||ch.preset||ch.lightPage||ch.dimImages)applyDom(nextMode,nextOn,nextPre,false,nextLp,nextDi);
