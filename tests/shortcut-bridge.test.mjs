@@ -72,10 +72,14 @@ function createExtensionHarness({
           for (const [k, v] of Object.entries(items)) {
             const oldValue = store[k];
             store[k] = v;
-            changes[k] = { oldValue, newValue: v };
+            if (oldValue !== v) {
+              changes[k] = { oldValue, newValue: v };
+            }
           }
-          for (const fn of [...storageListeners]) {
-            fn(changes, 'local');
+          if (Object.keys(changes).length > 0) {
+            for (const fn of [...storageListeners]) {
+              fn(changes, 'local');
+            }
           }
           if (typeof cb === 'function') {
             cb();
@@ -554,13 +558,26 @@ describe('shortcut-bridge: Cross-Browser Keyboard Shortcut & Deduplication', () 
     await h.flushMicrotasks();
     assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Auto mode in light OS starts light');
 
-    // OS switches to dark -> DOM updates immediately without storage write
+    // OS switches to dark -> DOM updates immediately and syncs enabled in storage
     h.setSystemDark(true);
+    await h.flushMicrotasks();
     assert.equal(h.document.documentElement.dataset.gddmEnabled, '1', 'Auto mode flips to dark when OS turns dark');
+    assert.equal(h.store.mode, 'auto', 'Storage mode must stay auto after enabled sync');
 
-    // OS switches back to light -> DOM updates immediately
+    // OS switches back to light AFTER storage.onChanged flushed -> must still follow Auto (not clobbered to on)
     h.setSystemDark(false);
-    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Auto mode flips to light when OS turns light');
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Auto mode flips to light on 2nd OS change after storage.onChanged');
+
+    // Third switch back to dark -> must keep following Auto repeatedly without page reload
+    h.setSystemDark(true);
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '1', 'Auto mode flips to dark on 3rd OS change');
+
+    // Return to light for the AUTO badge check below
+    h.setSystemDark(false);
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Auto mode flips back to light on 4th OS change');
 
     // Setting mode: 'auto' via storage triggers AUTO badge in service worker
     await h.chromeBridge.storage.local.set({ mode: 'auto', enabled: false });

@@ -78,6 +78,11 @@ if(ch.mode){
 cachedMode=normMode(ch.mode.newValue,cachedOn);
 if(cachedMode==='on')cachedOn=true;
 else if(cachedMode==='off')cachedOn=false;
-}else if(cachedMode===null||cachedMode!=='auto')cachedMode=cachedOn?'on':'off';
 syncBadge(cachedMode,cachedOn);
+}else if(cachedMode===null){
+st.get({mode:''},r=>{cachedMode=normMode(r&&r.mode,cachedOn);syncBadge(cachedMode,cachedOn);});
+}else{
+if(cachedMode!=='auto')cachedMode=cachedOn?'on':'off';
+syncBadge(cachedMode,cachedOn);
+}
 });
