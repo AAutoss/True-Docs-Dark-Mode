@@ -11,7 +11,7 @@ Open a clean, problem-first Pull Request once local verification and `review-dif
 
 1. Confirm the working tree is clean on a non-`main` branch (`<type>/<issue>-<slug>`) and commits follow Conventional Commits (`fix:`, `feat:`, `perf:`, `docs:`, `chore:`).
 2. Scan the diff for accidental secrets, personal paths, or em dashes (`\u2014`).
-3. Push the branch in its own `git` command:
+3. Push the branch in its own `git` command (always keep `git` and `gh` in separate commands):
    ```powershell
    git push -u origin <branch-name>
    ```
