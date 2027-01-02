@@ -1,6 +1,6 @@
 (function(){
 'use strict';
-const MAX_C=512,F=Object.freeze;
+const MAX_C=512,MAX_P=256,F=Object.freeze;
 const PRESETS=F({
 charcoal:F({workspace:'#131417',page:'#1e1f22',elevated:'#25272c',popup:'#2b2d33',hover:'#32353d',border:'#3a3e47',primaryText:'#e6e8ec',secondaryText:'#9aa0a6',accent:'#8ab4f8'}),
 slate:F({workspace:'#0f141b',page:'#181e27',elevated:'#1f2733',popup:'#26303f',hover:'#2d394b',border:'#364459',primaryText:'#e4eaf2',secondaryText:'#96a3b6',accent:'#7cb3ff'}),
@@ -18,7 +18,7 @@ return v!==undefined?{r:(v>>16)&255,g:(v>>8)&255,b:v&255,a:1}:null;
 const LUT=new Float64Array(256);
 for(let i=0;i<256;i++){const c=i/255;LUT[i]=c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
 const HEX=/^#([0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/i,FN=/^(rgba?|hsla?)\(\s*(.+?)\s*\)$/i,NUM=/^[+-]?(?:\d+\.?\d*|\.\d+)$/,PCT=/^([+-]?(?:\d+\.?\d*|\.\d+))%$/,HUE=/^([+-]?(?:\d+\.?\d*|\.\d+))(deg|rad|grad|turn)?$/i;
-const cache=new Map(),cl=(v,a,b)=>(v<a?a:v>b?b:v),R=Math.round;
+const cache=new Map(),pCache=new Map(),cl=(v,a,b)=>(v<a?a:v>b?b:v),R=Math.round;
 function pA(s){if(s===undefined)return 1;const t=s.trim(),m=PCT.exec(t);return m?cl(parseFloat(m[1])/100,0,1):NUM.test(t)?cl(parseFloat(t),0,1):null;}
 function pCh(s){const t=s.trim(),m=PCT.exec(t);return m?R(cl(parseFloat(m[1])/100*255,0,255)):NUM.test(t)?R(cl(parseFloat(t),0,255)):null;}
 function pH(s){const m=HUE.exec(s.trim());if(!m)return null;const v=parseFloat(m[1]),u=(m[2]||'deg').toLowerCase(),d=u==='deg'?v:u==='rad'?v*180/Math.PI:u==='grad'?v*0.9:v*360;return((d%360)+360)%360;}
@@ -44,21 +44,30 @@ return{h:(h*60+360)%360,s,l};
 }
 function parseColor(raw){
 if(typeof raw!=='string')return null;
+const hit=pCache.get(raw);
+if(hit!==undefined)return hit;
 const s=raw.trim();if(!s)return null;
+let out=null;
 if(s.charCodeAt(0)===35){
-const m=HEX.exec(s);if(!m)return null;
-const h=m[1];
-return h.length<=4?{r:parseInt(h[0]+h[0],16),g:parseInt(h[1]+h[1],16),b:parseInt(h[2]+h[2],16),a:h.length===4?parseInt(h[3]+h[3],16)/255:1}:{r:parseInt(h.slice(0,2),16),g:parseInt(h.slice(2,4),16),b:parseInt(h.slice(4,6),16),a:h.length===8?parseInt(h.slice(6,8),16)/255:1};
+const m=HEX.exec(s);
+if(m){const h=m[1];out=h.length<=4?{r:parseInt(h[0]+h[0],16),g:parseInt(h[1]+h[1],16),b:parseInt(h[2]+h[2],16),a:h.length===4?parseInt(h[3]+h[3],16)/255:1}:{r:parseInt(h.slice(0,2),16),g:parseInt(h.slice(2,4),16),b:parseInt(h.slice(4,6),16),a:h.length===8?parseInt(h.slice(6,8),16)/255:1};}
+}else if(s.indexOf('(')!==-1){
+const m=FN.exec(s);
+if(m){
+const fn=m[1].toLowerCase(),ag=splitA(m[2]);
+if(ag){
+const a=pA(ag.a);
+if(a!==null){
+if(fn==='rgb'||fn==='rgba'){const r=pCh(ag.c[0]),g=pCh(ag.c[1]),b=pCh(ag.c[2]);if(r!==null&&g!==null&&b!==null)out={r,g,b,a};}
+else{const h=pH(ag.c[0]),st=pP(ag.c[1]),l=pP(ag.c[2]);if(h!==null&&st!==null&&l!==null){const o=h2r(h,st,l);out={r:o.r,g:o.g,b:o.b,a};}}
 }
-if(s.indexOf('(')!==-1){
-const m=FN.exec(s);if(!m)return null;
-const fn=m[1].toLowerCase(),ag=splitA(m[2]);if(!ag)return null;
-const a=pA(ag.a);if(a===null)return null;
-if(fn==='rgb'||fn==='rgba'){const r=pCh(ag.c[0]),g=pCh(ag.c[1]),b=pCh(ag.c[2]);return r===null||g===null||b===null?null:{r,g,b,a};}
-const h=pH(ag.c[0]),st=pP(ag.c[1]),l=pP(ag.c[2]);if(h===null||st===null||l===null)return null;
-const o=h2r(h,st,l);return{r:o.r,g:o.g,b:o.b,a};
 }
-return getNC(s.toLowerCase());
+}
+}else out=getNC(s.toLowerCase());
+if(out)F(out);
+if(pCache.size>=MAX_P)pCache.delete(pCache.keys().next().value);
+pCache.set(raw,out);
+return out;
 }
 function toLin(ch){if(ch>=0&&ch<=255&&(ch|0)===ch)return LUT[ch];const c=cl(ch/255,0,1);return c<=0.04045?c/12.92:Math.pow((c+0.055)/1.055,2.4);}
 function relativeLuminance(c){const o=typeof c==='string'?parseColor(c):c;return o?0.2126*toLin(o.r)+0.7152*toLin(o.g)+0.0722*toLin(o.b):0;}
@@ -128,7 +137,7 @@ if(cache.size>=MAX_C)cache.delete(cache.keys().next().value);
 cache.set(key,res);
 return res;
 }
-const api=F({PRESETS,parseColor,transformColor,relativeLuminance,contrastRatio,clearCache:()=>cache.clear()});
+const api=F({PRESETS,parseColor,transformColor,relativeLuminance,contrastRatio,clearCache:()=>{cache.clear();pCache.clear();}});
 if(typeof module==='object'&&module&&typeof module.exports==='object')module.exports=api;
 else globalThis[Symbol.for('gddm.colorEngine.v1')]=api;
 })();
