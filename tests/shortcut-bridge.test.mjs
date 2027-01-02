@@ -180,6 +180,9 @@ function createExtensionHarness({
     console,
   });
 
+  const intervals = new Map();
+  let intervalSeq = 0;
+
   const bridgeSandbox = {
     chrome: chromeBridge,
     Date: MockDate,
@@ -197,6 +200,14 @@ function createExtensionHarness({
     addEventListener: winTarget.addEventListener,
     removeEventListener: winTarget.removeEventListener,
     dispatchEvent: winTarget.dispatchEvent,
+    setInterval(fn, ms) {
+      const id = ++intervalSeq;
+      intervals.set(id, { fn, ms });
+      return id;
+    },
+    clearInterval(id) {
+      intervals.delete(id);
+    },
     matchMedia(query) {
       return {
         media: query,
@@ -294,6 +305,15 @@ function createExtensionHarness({
       for (const fn of [...mqlListeners]) {
         fn({ matches: isSystemDark });
       }
+    },
+    setSystemDarkSilent(next) {
+      isSystemDark = Boolean(next);
+    },
+    tickIntervals() {
+      for (const entry of [...intervals.values()]) entry.fn();
+    },
+    activeIntervalCount() {
+      return intervals.size;
     },
     setConfiguredShortcut(next) {
       currentShortcut = next;
@@ -586,5 +606,41 @@ describe('shortcut-bridge: Cross-Browser Keyboard Shortcut & Deduplication', () 
     await h.flushMicrotasks();
     const afterOnBadge = [...h.badgeHistory].reverse().find((b) => b.fn === 'setBadgeText');
     assert.equal(afterOnBadge && afterOnBadge.text, '', 'Switching auto -> on must clear badge');
+  });
+
+  it('detects OS/browser theme changes in auto mode even when Vivaldi drops matchMedia change events, and pauses polling when hidden or not in auto', async () => {
+    const h = createExtensionHarness({
+      initialStorage: { enabled: true, mode: 'auto', preset: 'charcoal' },
+      configuredShortcut: 'Alt+Shift+D',
+      systemDark: true,
+    });
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '1');
+    assert.equal(h.activeIntervalCount(), 1, 'Visible auto mode should arm fallback watcher');
+
+    // Simulate Vivaldi flipping OS/Website Appearance to light WITHOUT firing matchMedia change
+    h.setSystemDarkSilent(false);
+    h.tickIntervals();
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '0', 'Fallback watcher must flip Docs to light without page refresh');
+    assert.equal(h.store.enabled, false, 'Fallback watcher must sync storage enabled state');
+
+    // Backgrounding tab pauses timer
+    h.document.visibilityState = 'hidden';
+    h.docTarget.dispatchEvent({ type: 'visibilitychange' });
+    assert.equal(h.activeIntervalCount(), 0, 'Hidden tab must clear auto-mode timer');
+
+    // Returning to visible tab immediately syncs and restarts timer
+    h.setSystemDarkSilent(true);
+    h.document.visibilityState = 'visible';
+    h.docTarget.dispatchEvent({ type: 'visibilitychange' });
+    await h.flushMicrotasks();
+    assert.equal(h.document.documentElement.dataset.gddmEnabled, '1', 'Returning to visible tab must re-sync dark theme');
+    assert.equal(h.activeIntervalCount(), 1, 'Visible auto tab must re-arm watcher');
+
+    // Switching out of auto mode clears timer completely
+    await h.chromeBridge.storage.local.set({ mode: 'on', enabled: true });
+    await h.flushMicrotasks();
+    assert.equal(h.activeIntervalCount(), 0, 'Non-auto mode must keep zero active timers');
   });
 });

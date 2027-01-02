@@ -3,7 +3,7 @@
 const DEF_ON=true,DEF_PRE='charcoal',DEF_LANG='auto',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']),LANGS=new Set(['auto','en','es','pt_BR','fr','de','ja','ko','zh_CN','zh_TW','th']),SC_URL='chrome://extensions/shortcuts';
 const root=document.getElementById('popup-root'),sw=document.getElementById('toggle-switch'),lbl=document.getElementById('status-label'),scEl=document.getElementById('shortcut-btn')||document.querySelector('.shortcut'),lpBtn=document.getElementById('opt-light-page'),diBtn=document.getElementById('opt-dim-images'),langSel=document.getElementById('lang-select'),modeBtns=Array.from(document.querySelectorAll('.mode-btn[data-mode]')),btns=Array.from(document.querySelectorAll('.preset-card[data-preset]')),st=typeof chrome!=='undefined'&&chrome.storage&&chrome.storage.local,rt=typeof chrome!=='undefined'&&chrome.runtime,i18n=typeof chrome!=='undefined'&&chrome.i18n&&typeof chrome.i18n.getMessage==='function'?chrome.i18n:null;
 const mql=typeof window!=='undefined'&&typeof window.matchMedia==='function'?window.matchMedia('(prefers-color-scheme: dark)'):null;
-const sysDark=()=>Boolean(mql&&mql.matches);
+const sysDark=()=>{try{if(typeof window!=='undefined'&&typeof window.matchMedia==='function')return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){}return Boolean(mql&&mql.matches);};
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
 const normLang=v=>(typeof v==='string'&&LANGS.has(v)?v:DEF_LANG);

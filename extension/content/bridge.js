@@ -2,14 +2,19 @@
 'use strict';
 const DEF_ON=true,DEF_PRE='charcoal',PRESETS=new Set(['charcoal','slate','midnight','oled']),MODES=new Set(['on','auto','off']);
 const DEF_SC=Object.freeze({alt:true,shift:true,ctrl:false,meta:false,code:'KeyD',key:'d'});
-let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null,curMode='on',curOn=DEF_ON,curPre=DEF_PRE,curLp=false,curDi=false,sysMql=null;
+let sc=DEF_SC,lastRef=0,cachedFrame=null,spMap=null,curMode='on',curOn=DEF_ON,curPre=DEF_PRE,curLp=false,curDi=false,sysMql=null,autoTimer=null,lastEff=null;
 const handled=new WeakSet(),attached=new WeakSet();
 const normPre=v=>(typeof v==='string'&&PRESETS.has(v)?v:DEF_PRE);
 const normMode=(m,on)=>(typeof m==='string'&&MODES.has(m)?m:(on===false?'off':'on'));
 function sysDark(){
-if(sysMql)return Boolean(sysMql.matches);
 try{if(typeof window!=='undefined'&&typeof window.matchMedia==='function')return Boolean(window.matchMedia('(prefers-color-scheme: dark)').matches);}catch(_e){}
-return false;
+return Boolean(sysMql&&sysMql.matches);
+}
+function stopAutoTimer(){if(autoTimer&&typeof clearInterval==='function'){clearInterval(autoTimer);autoTimer=null;}}
+function syncAutoTimer(){
+const need=curMode==='auto'&&(typeof document==='undefined'||document.visibilityState!=='hidden');
+if(need&&!autoTimer&&typeof setInterval==='function'){autoTimer=setInterval(onSysChange,1000);}
+else if(!need)stopAutoTimer();
 }
 function applyDom(mode,on,pre,syncAuto,lp,di){
 curOn=Boolean(on);
@@ -18,9 +23,11 @@ curPre=normPre(pre);
 if(lp!==undefined)curLp=Boolean(lp);
 if(di!==undefined)curDi=Boolean(di);
 const eff=curMode==='auto'?sysDark():(curMode==='on');
+lastEff=eff;
 const r=document.documentElement;
 if(r){r.dataset.gddmEnabled=eff?'1':'0';r.dataset.gddmPreset=curPre;r.dataset.gddmLightPage=curLp?'1':'0';r.dataset.gddmDimImages=curDi?'1':'0';}
 if(syncAuto&&curMode==='auto'&&eff!==curOn){curOn=eff;try{st.set({enabled:eff,mode:'auto'});}catch(_e){}}
+syncAutoTimer();
 }
 function getSp(){
 if(spMap)return spMap;
@@ -110,7 +117,9 @@ try{if(f.contentWindow){attach(f.contentWindow);cachedFrame=f;}if(f.contentDocum
 }catch(_e){}
 }
 function onSysChange(){
-if(curMode==='auto')applyDom('auto',curOn,curPre,true);
+if(curMode!=='auto')return;
+const eff=sysDark();
+if(eff!==lastEff||eff!==curOn)applyDom('auto',curOn,curPre,true);
 }
 if(typeof window!=='undefined'&&typeof window.matchMedia==='function'){
 try{
@@ -138,12 +147,14 @@ if(typeof window.addEventListener==='function'){
 window.addEventListener('load',attachFrames,true);
 window.addEventListener('blur',attachFrames,true);
 window.addEventListener('focus',onSysChange,true);
+window.addEventListener('pageshow',()=>{onSysChange();syncAutoTimer();},true);
+window.addEventListener('pagehide',stopAutoTimer,true);
 }
 }
 if(typeof document!=='undefined'&&typeof document.addEventListener==='function'){
 document.addEventListener('DOMContentLoaded',attachFrames,true);
 document.addEventListener('focusin',attachFrames,true);
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refresh();onSysChange();}});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){refresh();onSysChange();}syncAutoTimer();});
 }
 attachFrames();
 refresh();
